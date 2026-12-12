@@ -68,3 +68,9 @@ Ein lokales, plattformübergreifendes Trophy- & Achievement-Dashboard im PSNProf
 | `community_data.json` / `.js` | Gespeicherte PSNProfiles-/SteamHunters-Rankings und Leaderboard-Verlauf |
 | `playtime_cache.json` | Zwischengespeicherte Playnite-Spielzeiten (Sekunden pro Spiel-UUID) |
 | `avatar.png` | Profilbild für die Hero-Ansicht |
+
+## Gehostete Profil-API
+
+- [Konzept](docs/profile-api-concept.md) für einen eigenständigen Webdienst mit PSNProfiles, SteamHunters, Browser-Automatisierung und kostenlosen OpenRouter-Modellen.
+- [Prototyp und Deployment](services/profile-api/README.md) für den eigenständigen Node.js-Dienst mit Chromium.
+- [Automatischer Import aus geöffneten Tabs](services/profile-api/README.md#verification-and-periodic-imports) mit manueller Verifizierung und lokalem oder entferntem Chromium.

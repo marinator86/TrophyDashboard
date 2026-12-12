@@ -1,6 +1,6 @@
 # Trophy profile API spike
 
-This standalone Node.js service imports profile stats from a visible Chromium session over the Chrome DevTools Protocol (CDP). It stores normalized snapshots in SQLite and optionally maps unfamiliar statistics labels using OpenRouter's `openrouter/free` router. The dashboard and Playnite can be offline while the service runs.
+This standalone Node.js service imports profile stats from a visible Chromium session over the Chrome DevTools Protocol (CDP). Source-specific parsers extract recognized statistics and store normalized snapshots in SQLite. The dashboard and Playnite can be offline while the service runs.
 
 | GET route | Response |
 | --- | --- |
@@ -46,7 +46,7 @@ For a one-off import, open the target profile in Chromium and append `/open-tab`
 
 ## Hosting and tests
 
-For a web deployment, put an HTTPS reverse proxy in front of the API's loopback port (8787 by default, configurable via `PROFILE_API_HOST_PORT`). Compose stores snapshots and model quotas in the `profile-data` volume. To enable the optional label mapping, set `ENABLE_OPENROUTER=true` and `OPENROUTER_API_KEY`. To disable a source, set `ENABLE_PSNPROFILES=false` or `ENABLE_STEAMHUNTERS=false`.
+For a web deployment, put an HTTPS reverse proxy in front of the API's loopback port (8787 by default, configurable via `PROFILE_API_HOST_PORT`). Compose stores snapshots in the `profile-data` volume. To disable a source, set `ENABLE_PSNPROFILES=false` or `ENABLE_STEAMHUNTERS=false`.
 
 Run `npm test` with Node.js 24.2 or newer. The test suite also exercises the visible browser against synthetic profiles when run against a local Compose stack.
 

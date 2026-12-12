@@ -1,6 +1,6 @@
 # Hosted profile API for PSNProfiles and SteamHunters
 
-Deploy a JSON API that serves imported public PSNProfiles and SteamHunters data. The service reads open profile tabs in a visible Chromium session over CDP. Source-specific parsers handle known layouts, and a free OpenRouter model helps map labels from unfamiliar layouts. The first release serves the local TrophyDashboard and authenticated API clients.
+Deploy a JSON API that serves imported public PSNProfiles and SteamHunters data. The service reads open profile tabs in a visible Chromium session over CDP and uses source-specific parsers for known layouts. The first release serves the local TrophyDashboard and authenticated API clients.
 
 The API is a standalone service with its own HTTPS base URL, deployment and secrets. It runs independently of the local Python server, Playnite and the GitHub Pages export. The dashboard can call it as a client. The [Node.js spike](../services/profile-api/README.md) implements the two profile summary routes and documents its deployment and access status.
 
@@ -40,23 +40,21 @@ Example `200` response for a PSNProfiles lookup with illustrative data:
 
 Errors use `{ "error": { "code": "…", "message": "…" } }`. Profile requests return `503 PROFILE_NOT_IMPORTED` when no current snapshot exists. A manual import reports `403 PROFILE_PRIVATE` or `404 NOT_FOUND` when visible page content confirms the condition, and `409` when the profile tab is missing or still needs attention.
 
-## Browser and model
+## Browser and parsing
 
 1. Use a persistent interactive Chromium container on the API host or another LAN machine. The importer opens configured profile tabs when it first connects. The status page guides the user to the browser viewer to finish any site verification.
 2. Read the rendered profile tabs at regular intervals using CDP. The viewer stays open and the user decides when to reload a tab. Each successful import replaces the profile snapshot. Profile API reads use that snapshot.
-3. Extract structured page data and labeled rows with provider-specific parsers. When a recognizable public page contains unfamiliar labels, send only the relevant labels and opaque evidence IDs to OpenRouter. Keep handles, free-text profile content, raw HTML and secrets out of model requests. The model only maps evidence IDs to allowed fields and has no browser or tools. Application code reads and parses the values from the original evidence.
-4. Call OpenRouter Chat Completions with `model: "openrouter/free"`, `response_format` set to a strict JSON Schema, and `provider.require_parameters: true`. Validate the result locally against the schema and source evidence, including the field's expected section and value range. Keep the last snapshot until it expires when an import fails to map the required statistics. [OpenRouter Free Models Router](https://openrouter.ai/openrouter/free) · [Structured outputs](https://openrouter.ai/docs/guides/features/structured-outputs)
+3. Extract structured page data and recognized labels with source-specific parsers. Return `null` for individual fields that cannot be read. If no statistic can be read, keep the last successful snapshot until it expires.
 
-## Hosting and quotas
+## Hosting
 
-- Deploy the API and Chromium in separate containers on a Linux host. Run both as unprivileged users, use a reverse proxy for HTTPS, and persist normalized snapshots and quotas in SQLite. Set `PROFILE_API_TOKEN` and `OPENROUTER_API_KEY` as server-side environment secrets. Publish only the HTTP service through the reverse proxy.
+- Deploy the API and Chromium in separate containers on a Linux host. Run both as unprivileged users, use a reverse proxy for HTTPS, and persist normalized snapshots in SQLite. Set `PROFILE_API_TOKEN` as a server-side environment secret. Publish only the HTTP service through the reverse proxy.
 - Cache successful imports by source and profile ID for six hours. Coalesce concurrent imports for the same profile. Delete affected snapshots when an import confirms the profile is private or gone. Evict expired rows and keep raw page content out of storage.
 - Read one profile tab at a time. Test connectivity between the browser host and API host before enabling either source.
-- OpenRouter advertises 50 free requests per day on its Free plan. Check the deployed key's quota and start with at most 40 model calls per day and one per refresh. Cache hits and successful deterministic parses use zero model calls. Respect upstream retry hints and keep the deployment on free inference when the allowance runs out. [OpenRouter pricing](https://openrouter.ai/pricing/) · [OpenRouter rate limits](https://openrouter.ai/docs/api_reference/limits)
 
 ## Dashboard integration and rollout
 
 1. Open a known public profile from each source and verify the import status and API snapshot. SteamHunters' maintainer describes an API that could supply a structured response. The applicable profile and achievement routes and their access conditions still need confirmation. [SteamHunters maintainer update](https://www.patreon.com/steamhunters/posts/use-steam-to-by-70014543)
-2. Check both adapters against profile fixtures for counts and hidden values. Exercise the model fallback with a modified layout and check invalid output and quota exhaustion. From staging, verify the import and cached API response for each source before enabling it in the pilot.
+2. Check both adapters against profile fixtures for counts and hidden values. From staging, verify the import and cached API response for each source before enabling it in the pilot.
 3. Add an opt-in refresh action to the local Updates tab. Have `dashboard_server.py` call the hosted API using server-side configuration. For the configured PSN profile, map observed ranks into `ranks.latest` and `ranks.history` through the existing community persistence code. Import the country rank only when the country codes match, and use `fetchedAt` to prevent older snapshots or repeated cache hits from creating misleading history. Profile game progress can be displayed in the refresh result. First and latest achiever snapshots remain available through `/api/inbox` and manual imports. GitHub Pages continues to publish static exports without service credentials.
-4. Deploy the authenticated pilot. Track cache hits, browser seconds, model calls, source blocks and extraction failures using counts and timings. Keep profile IDs, page contents, prompts and credentials out of operational logs.
+4. Deploy the authenticated pilot. Track cache hits, browser seconds, source blocks and extraction failures using counts and timings. Keep profile IDs, page contents and credentials out of operational logs.

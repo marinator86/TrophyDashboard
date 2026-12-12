@@ -6,7 +6,6 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { handleRequest, LookupError } from '../src/api.js';
 import { createLookups } from '../src/lookups.js';
 import { openVisibleProfile, readOpenProfile } from '../src/open-tab.js';
-import { mapProfileLabels } from '../src/openrouter.js';
 import { extractProfile } from '../src/profile.js';
 
 const psn = { source: 'psnprofiles', id: 'ExamplePlayer', sourceUrl: 'https://psnprofiles.com/ExamplePlayer' };
@@ -17,7 +16,7 @@ const headers = { authorization: 'Bearer test-token' };
 test('the two profile routes build fixed source URLs and return normalized JSON', async () => {
   for (const profile of [psn, steam]) {
     const request = new Request(`https://api.example.test/v1/${profile.source}/profiles/${profile.id}`, { headers });
-    const data = await extractProfile(profile, {
+    const data = extractProfile(profile, {
       displayName: 'ExamplePlayer',
       stats: profile.source === 'psnprofiles'
         ? [{ label: 'Platinum', value: '0' }, { label: 'World rank', value: '#27,515' }]
@@ -62,7 +61,7 @@ test('auth, source flags and input validation precede browser access', async () 
   }
 });
 
-test('the model can map an unfamiliar label but cannot supply the returned value', async () => {
+test('only recognized labels populate profile statistics', () => {
   const page = {
     displayName: 'ExamplePlayer',
     stats: [
@@ -71,36 +70,16 @@ test('the model can map an unfamiliar label but cannot supply the returned value
       { label: 'Private profile text', value: '445' },
     ],
   };
-  const data = await extractProfile(psn, page, async (fields, labels) => {
-    assert.ok(fields.includes('worldRank'));
-    assert.deepEqual(labels, [{ index: 0, label: 'worldwide leaderboard position' }]);
-    return { worldRank: 0, countryRank: 0, trophyLevel: 44 };
-  });
-  assert.deepEqual(data.ranks, { world: 3211, country: null, countryCode: null });
+  const data = extractProfile(psn, page);
+  assert.deepEqual(data.ranks, { world: null, country: null, countryCode: null });
   assert.equal(data.trophyLevel, null);
   assert.equal(data.trophyCounts.gold, 25);
 });
 
-test('unverified identity and conflicting evidence cannot be returned as profile data', async () => {
+test('unverified identity and conflicting evidence cannot be returned as profile data', () => {
   const stats = [{ label: 'Gold', value: '25' }, { label: 'Gold', value: '70' }];
-  await assert.rejects(extractProfile(psn, { displayName: 'OtherPlayer', stats }), /identity/);
-  await assert.rejects(extractProfile(psn, { displayName: 'ExamplePlayer', stats }), /recognizable profile statistics/);
-});
-
-test('OpenRouter requests a strict free model and rejects invalid model output', async () => {
-  const labels = [{ index: 0, label: 'worldwide leaderboard position' }];
-  const send = async (url, options) => {
-    assert.equal(url, 'https://openrouter.ai/api/v1/chat/completions');
-    const body = JSON.parse(options.body);
-    assert.equal(body.model, 'openrouter/free');
-    assert.equal(body.models, undefined);
-    assert.equal(body.response_format.json_schema.strict, true);
-    assert.equal(body.provider.require_parameters, true);
-    return Response.json({ choices: [{ message: { content: '{"worldRank":99}' } }] });
-  };
-  assert.equal(await mapProfileLabels('test-key', ['worldRank'], labels, send), null);
-  const valid = () => Response.json({ choices: [{ message: { content: '{"worldRank":0}' } }] });
-  assert.deepEqual(await mapProfileLabels('test-key', ['worldRank'], labels, valid), { worldRank: 0 });
+  assert.throws(() => extractProfile(psn, { displayName: 'OtherPlayer', stats }), /identity/);
+  assert.throws(() => extractProfile(psn, { displayName: 'ExamplePlayer', stats }), /recognizable profile statistics/);
 });
 
 test('imports share an in-flight tab read and cache the snapshot', async () => {
@@ -203,7 +182,7 @@ test('visible Chromium imports both rendered profiles over CDP without reloading
           await delay(100, undefined, { signal: deadline });
         }
       }
-      const result = await extractProfile(fixture, page);
+      const result = extractProfile(fixture, page);
       if (profile.source === 'psnprofiles') assert.equal(result.trophyLevel, 3569);
       else assert.equal(result.achievementCount, 12500);
       assert.deepEqual(await readOpenProfile(host, fixture, port), page);

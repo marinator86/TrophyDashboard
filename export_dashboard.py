@@ -284,10 +284,29 @@ def resolve_asset_uri(src_path: Path, portable: bool, bucket: str, assets_dir: P
     rel = f"assets/{bucket}/{digest}{ext}"
     dst = assets_dir / bucket / f"{digest}{ext}"
     dst.parent.mkdir(parents=True, exist_ok=True)
-    if not dst.exists():
+    if not dst.is_file() or dst.stat().st_size != src_path.stat().st_size:
         shutil.copy2(src_path, dst)
     copied_cache[key] = rel
     return rel
+
+
+def prune_unused_assets(assets_dir: Path, used_rel_paths) -> int:
+    """Remove stale files under assets_dir that are no longer referenced by data.js."""
+    if not assets_dir.is_dir():
+        return 0
+    keep = {rel.replace("\\", "/") for rel in used_rel_paths if rel}
+    removed = 0
+    for f in list(assets_dir.rglob("*")):
+        if not f.is_file():
+            continue
+        rel = f"assets/{f.relative_to(assets_dir).as_posix()}"
+        if rel not in keep:
+            try:
+                f.unlink()
+                removed += 1
+            except OSError:
+                pass
+    return removed
 
 
 def resolve_icon_file(raw_path: str):
@@ -336,17 +355,19 @@ def load_playtime_cache(cache_path: Path = PLAYTIME_CACHE_JSON):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--portable", action="store_true", help="Copy icons/covers into ./assets for GitHub Pages")
+    parser.add_argument("--out-dir", default=None, help="Optional target output directory (defaults to script folder)")
     args = parser.parse_args()
 
     if not DB_PATH.is_file():
         raise FileNotFoundError(f"Playnite Achievements DB not found: {DB_PATH}")
 
+    target_dir = Path(args.out_dir).resolve() if args.out_dir else OUT_DIR
+    target_dir.mkdir(parents=True, exist_ok=True)
+
     cfg = load_config()
     playtime_updated_utc, playtime_map = load_playtime_cache()
 
-    assets_dir = OUT_DIR / "assets"
-    if args.portable and assets_dir.exists():
-        shutil.rmtree(assets_dir)
+    assets_dir = target_dir / "assets"
     copied_cache = {}
 
     tmp_dir = Path(tempfile.mkdtemp(prefix="pa_export_"))
@@ -618,14 +639,17 @@ def main():
         "games": games_out,
     }
 
-    out_js = OUT_DIR / "data.js"
+    if args.portable:
+        prune_unused_assets(assets_dir, copied_cache.values())
+
+    out_js = target_dir / "data.js"
     with open(out_js, "w", encoding="utf-8", newline="\n") as f:
         f.write("window.TROPHY_DATA = ")
         json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
         f.write(";\n")
 
     community_json = OUT_DIR / "community_data.json"
-    community_js = OUT_DIR / "community_data.js"
+    community_js = target_dir / "community_data.js"
     if not community_json.is_file():
         community_data = {"psnp": {"trophies": {}, "gameUrls": {}}, "ranks": {"latest": {}, "history": []}}
         with open(community_json, "w", encoding="utf-8", newline="\n") as f:

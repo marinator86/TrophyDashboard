@@ -1039,6 +1039,9 @@
   }
 
   const IS_LOCAL_SERVER = location.protocol === 'http:' && (location.hostname === '127.0.0.1' || location.hostname === 'localhost');
+  const IS_READONLY_WEB = location.protocol === 'https:'
+    || (location.protocol === 'http:' && !IS_LOCAL_SERVER)
+    || Boolean(DATA.portable && !IS_LOCAL_SERVER);
   if (IS_LOCAL_SERVER) {
     let TAB_ID = null;
     try { TAB_ID = sessionStorage.getItem('trophy_dash_tab_id_v1'); } catch {}
@@ -1109,7 +1112,7 @@
       psnp: trimPsnpStore(fromFile.psnp),
       ranks: normalizeRanks(fromFile.ranks)
     };
-    if (!IS_LOCAL_SERVER) {
+    if (!IS_LOCAL_SERVER && !IS_READONLY_WEB) {
       try {
         const lp = JSON.parse(localStorage.getItem(PSNP_STORAGE_KEY) || '{}');
         if (lp && lp.trophies) state.psnp.trophies = Object.assign({}, state.psnp.trophies, lp.trophies);
@@ -1117,7 +1120,7 @@
         trimPsnpStore(state.psnp);
       } catch {}
     }
-    if (!state.ranks.history.length && !Object.keys(state.ranks.latest).length) {
+    if (!IS_READONLY_WEB && !state.ranks.history.length && !Object.keys(state.ranks.latest).length) {
       try {
         const lr = JSON.parse(localStorage.getItem(RANKS_STORAGE_KEY) || '{}');
         const nr = normalizeRanks(lr);
@@ -1139,6 +1142,7 @@
   }
 
   function persistCommunity() {
+    if (IS_READONLY_WEB) return;
     try { localStorage.setItem(PSNP_STORAGE_KEY, JSON.stringify(COMMUNITY_STATE.psnp)); } catch {}
     try { localStorage.setItem(RANKS_STORAGE_KEY, JSON.stringify(COMMUNITY_STATE.ranks)); } catch {}
     if (IS_LOCAL_SERVER) {
@@ -3375,7 +3379,7 @@
     const deSnap = ranksStore.latest ? ranksStore.latest.de : null;
     const worldSnap = ranksStore.latest ? ranksStore.latest.world : null;
     const hasRankData = Boolean(deSnap || worldSnap);
-    const showPasteArea = lbShowPaste || !hasRankData;
+    const showPasteArea = !IS_READONLY_WEB && (lbShowPaste || !hasRankData);
 
     const targetDeRank = (deSnap && deSnap.countryRank)
       ? Math.max(1, deSnap.countryRank + (est.de - estimatePsnpRank(deSnap.points || p.points).de))
@@ -3420,7 +3424,7 @@
           <div class="rank-jump-links">
             <a class="ext-link" href="${esc(deJumpUrl)}" target="_blank" rel="noopener">${esc(COUNTRY_NAME)} (ca. Seite ${fmtNum(estDePage)}) ↗</a>
             <a class="ext-link" href="${esc(worldJumpUrl)}" target="_blank" rel="noopener">Welt (ca. Seite ${fmtNum(estWorldPage)}) ↗</a>
-            ${hasRankData ? `<button type="button" class="btn-sm" id="lbTogglePasteBtn">${showPasteArea ? 'Eingabe schließen' : 'Rang aktualisieren'}</button>` : ''}
+            ${(!IS_READONLY_WEB && hasRankData) ? `<button type="button" class="btn-sm" id="lbTogglePasteBtn">${showPasteArea ? 'Eingabe schließen' : 'Rang aktualisieren'}</button>` : ''}
           </div>
         </div>
 
@@ -3434,7 +3438,7 @@
             ${renderNeighborBox(`${COUNTRY_FLAG} ${COUNTRY_NAME}-Leaderboard`, deSnap, 'de')}
             ${renderNeighborBox('🌍 Welt-Leaderboard', worldSnap, 'world')}
           </div>
-        ` : ''}
+        ` : (IS_READONLY_WEB ? '<div class="empty-state" style="padding:20px 12px">Noch keine Leaderboard-Platzierung veröffentlicht.</div>' : '')}
 
         ${showPasteArea ? `
           <div style="margin-top:${hasRankData ? '12px' : '4px'}">
@@ -3460,6 +3464,7 @@
 
     document.getElementById('tab-leaderboard').innerHTML = `
       ${rankSyncHtml}
+      ${!IS_READONLY_WEB ? `
       <div class="rank-sync-panel" style="margin-bottom:0;padding:12px 18px">
         <div class="backup-box" style="margin-top:0;padding-top:0;border-top:none">
           <span style="font-size:12px;color:var(--text-dim)">Backup (Trophäen-Snapshots &amp; Rang-Verlauf):</span>
@@ -3469,6 +3474,7 @@
           </div>
         </div>
       </div>
+      ` : ''}
     `;
 
     const togglePasteBtn = document.getElementById('lbTogglePasteBtn');
@@ -3518,49 +3524,55 @@
         } catch {}
       });
     }
-    document.getElementById('exportDataBtn').addEventListener('click', () => {
-      const payload = {
-        exportedUtc: new Date().toISOString(),
-        psnp: loadPsnpStore(),
-        ranks: loadRanksStore()
-      };
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `trophy-hub-backup-${new Date().toISOString().slice(0, 10)}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
-    });
-    document.getElementById('importDataFile').addEventListener('change', e => {
-      const file = e.target.files && e.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        try {
-          const obj = JSON.parse(String(reader.result || '{}'));
-          if (obj.psnp && typeof obj.psnp === 'object') {
-            savePsnpStore({
-              trophies: obj.psnp.trophies || {},
-              gameUrls: obj.psnp.gameUrls || {}
-            });
+    const exportBtn = document.getElementById('exportDataBtn');
+    if (exportBtn) {
+      exportBtn.addEventListener('click', () => {
+        const payload = {
+          exportedUtc: new Date().toISOString(),
+          psnp: loadPsnpStore(),
+          ranks: loadRanksStore()
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `trophy-hub-backup-${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+    }
+    const importFile = document.getElementById('importDataFile');
+    if (importFile) {
+      importFile.addEventListener('change', e => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const obj = JSON.parse(String(reader.result || '{}'));
+            if (obj.psnp && typeof obj.psnp === 'object') {
+              savePsnpStore({
+                trophies: obj.psnp.trophies || {},
+                gameUrls: obj.psnp.gameUrls || {}
+              });
+            }
+            if (obj.ranks && typeof obj.ranks === 'object') {
+              saveRanksStore(obj.ranks);
+            }
+            renderHero();
+            renderLeaderboard();
+            renderOverview();
+            refreshTrophyLog();
+            renderStatsTab();
+            renderUpdatesTab();
+            alert('Backup erfolgreich importiert!');
+          } catch (err) {
+            alert('Backup konnte nicht gelesen werden: ' + (err && err.message ? err.message : err));
           }
-          if (obj.ranks && typeof obj.ranks === 'object') {
-            saveRanksStore(obj.ranks);
-          }
-          renderHero();
-          renderLeaderboard();
-          renderOverview();
-          refreshTrophyLog();
-          renderStatsTab();
-          renderUpdatesTab();
-          alert('Backup erfolgreich importiert!');
-        } catch (err) {
-          alert('Backup konnte nicht gelesen werden: ' + (err && err.message ? err.message : err));
-        }
-      };
-      reader.readAsText(file);
-    });
+        };
+        reader.readAsText(file);
+      });
+    }
   }
 
   // Per-Trophy PSNProfiles Community Snapshots (Copy & Paste)
@@ -4244,6 +4256,7 @@
   let lastPastedHtml = '';
 
   function renderPsnpDrawer(g, t, snap, store) {
+    if (IS_READONLY_WEB && !snap) return '';
     const src = sourceMeta(snap);
     const trophySearchUrl = 'https://psnprofiles.com/search/trophies?q=' + encodeURIComponent(t.name);
     const gameSearchUrl = 'https://psnprofiles.com/search/games?q=' + encodeURIComponent(g.name);
@@ -4257,7 +4270,7 @@
     const shUrl = (snap && snap.source === 'steamhunters' && snap.sourceUrl) ? snap.sourceUrl : steamHuntersUrl(g);
     const shLabel = (snap && snap.source === 'steamhunters' && snap.sourceUrl) ? 'SteamHunters Erfolg ↗' : 'SteamHunters ↗';
 
-    const isEditing = !snap || editingPsnpKey === t.apiName;
+    const isEditing = !IS_READONLY_WEB && (!snap || editingPsnpKey === t.apiName);
     const showPsnpLinks = isEditing || src.id !== 'steamhunters' || !shUrl;
     const showShLink = Boolean(shUrl) && (isEditing || src.id === 'steamhunters');
     const topLinks = `
@@ -4311,10 +4324,12 @@
       <div class="psnp-drawer">
         <div class="psnp-drawer-top">
           ${topLinks}
+          ${!IS_READONLY_WEB ? `
           <div class="psnp-drawer-actions">
             <button type="button" class="btn-sm" data-psnp-edit="${esc(t.apiName)}">Aktualisieren</button>
             <button type="button" class="btn-del" data-psnp-del="${esc(t.apiName)}">Löschen</button>
           </div>
+          ` : ''}
         </div>
         <div class="psnp-rank-card">
           <div class="psnp-rank-headline">${esc(placement.headline)}</div>
@@ -5230,7 +5245,7 @@
                 <div class="t-right">
                   <div class="rarity-tag ${ri.cls} num">${ri.label}</div>
                   <div style="color:var(--text-dim);margin-top:3px">${t.unlocked ? (fmtDateSec(t.unlockTime) || 'Freigeschaltet') : 'Gesperrt'}</div>
-                  <button type="button" class="psnp-btn ${snap ? 'has-data' : ''}" data-psnp-toggle="${esc(t.apiName)}">${btnLabel}</button>
+                  ${(!IS_READONLY_WEB || snap) ? `<button type="button" class="psnp-btn ${snap ? 'has-data' : ''}" data-psnp-toggle="${esc(t.apiName)}">${btnLabel}</button>` : ''}
                 </div>
               </div>
               ${drawerHtml}
@@ -5433,7 +5448,14 @@
   renderAdvisor();
   renderStatsTab();
   renderLeaderboard();
-  renderUpdatesTab();
+  if (IS_READONLY_WEB) {
+    const updBtn = document.getElementById('tabBtnUpdates');
+    const updPanel = document.getElementById('tab-updates');
+    if (updBtn) updBtn.style.display = 'none';
+    if (updPanel) updPanel.style.display = 'none';
+  } else {
+    renderUpdatesTab();
+  }
   if (IS_LOCAL_SERVER) {
     fetch('/api/local-profile', { cache: 'no-store' })
       .then(r => (r.ok ? r.json() : null))
@@ -5448,9 +5470,10 @@
       if (document.visibilityState === 'visible') pollInbox();
     });
   }
-  document.getElementById('footer').innerHTML =
-    `Playnite Trophy Dashboard · ${DATA.games.length} Spiele · Offizielle Sony-PS5-Level-Formel · Lokal generiert aus achievement_cache.db` +
-    `<div id="saveStatus" style="margin-top:6px;font-size:12px">${IS_LOCAL_SERVER ? '💾 Gespeichert im Playnite-Ordner (community_data.json)' : '📄 Gelesen aus Playnite-Ordner (für automatisches Speichern über open_dashboard.bat öffnen)'}</div>`;
+  document.getElementById('footer').innerHTML = IS_READONLY_WEB
+    ? `Trophy Hub · ${DATA.games.length} Spiele · Offizielle Sony-PS5-Level-Formel · Stand: ${fmtDate(DATA.generatedUtc)}`
+    : `Playnite Trophy Dashboard · ${DATA.games.length} Spiele · Offizielle Sony-PS5-Level-Formel · Lokal generiert aus achievement_cache.db` +
+      `<div id="saveStatus" style="margin-top:6px;font-size:12px">${IS_LOCAL_SERVER ? '💾 Gespeichert im Playnite-Ordner (community_data.json)' : '📄 Gelesen aus Playnite-Ordner (für automatisches Speichern über open_dashboard.bat öffnen)'}</div>`;
 })();
 </script>
 </body>

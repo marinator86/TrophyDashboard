@@ -5,7 +5,7 @@ import { createAssistedSync } from './assisted-sync.js';
 import { createLookups } from './lookups.js';
 
 export function createProfileServer(env, lookups = createLookups(env)) {
-  const sync = createAssistedSync(env, lookups.lookup);
+  const sync = createAssistedSync(env, lookups.importProfile);
   const server = createServer(async (incoming, outgoing) => {
     try {
       const request = {
@@ -15,7 +15,7 @@ export function createProfileServer(env, lookups = createLookups(env)) {
       };
       const response = sync && request.method === 'GET' && new URL(request.url).pathname === '/'
         ? assistedPage(sync.status(), env.ASSISTED_BROWSER_URL)
-        : await handleRequest(request, env, lookups.lookup);
+        : await handleRequest(request, env, lookups);
       const body = Buffer.from(await response.arrayBuffer());
       outgoing.writeHead(response.status, Object.fromEntries(response.headers));
       outgoing.end(body);

@@ -22,15 +22,13 @@ export class LookupError extends Error {
   }
 }
 
-export function resolveProfile(env, source, id, openTab = false) {
+export function resolveProfile(env, source, id) {
   const adapter = sources[source];
   if (!adapter?.validId.test(id)) throw new LookupError(400, 'INVALID_PROFILE', 'Supply a valid profile ID.');
   if ((env[adapter.enabled] ?? 'true') !== 'true') {
     throw new LookupError(503, 'SOURCE_DISABLED', 'Live access has not been enabled for this source.');
   }
-  const profile = { source, id, sourceUrl: adapter.url(id) };
-  if (openTab) profile.openTab = true;
-  return profile;
+  return { source, id, sourceUrl: adapter.url(id) };
 }
 
 function json(data, status = 200, headers = {}) {
@@ -47,7 +45,7 @@ function isAuthorized(request, secret) {
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
-export async function handleRequest(request, env, lookup) {
+export async function handleRequest(request, env, { lookup, importProfile }) {
   const url = new URL(request.url);
   if (request.method !== 'GET') {
     return failure(405, 'METHOD_NOT_ALLOWED', 'Use GET for this API.', { allow: 'GET' });
@@ -71,8 +69,8 @@ export async function handleRequest(request, env, lookup) {
   }
 
   try {
-    const profile = resolveProfile(env, source, id, Boolean(openTab));
-    const result = await lookup(profile);
+    const profile = resolveProfile(env, source, id);
+    const result = openTab ? await importProfile(profile) : lookup(profile);
     if (result.error) {
       const { status, code, message, retryAfter } = result.error;
       return failure(status, code, message, retryAfter ? { 'retry-after': String(retryAfter) } : {});

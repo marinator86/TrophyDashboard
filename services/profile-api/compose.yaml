@@ -1,36 +1,10 @@
 name: trophy-profile-api
 
-x-browser: &browser
-  image: trophy-profile-api-browser
-  environment:
-    CHROMIUM_PROFILE_DIR: /var/lib/chromium
-  init: true
-  shm_size: 256m
-  restart: unless-stopped
-
 services:
-  browser:
-    <<: *browser
-    build:
-      context: .
-      target: browser
-    volumes:
-      - psnprofiles-browser-data:/var/lib/chromium
-  browser-steamhunters:
-    <<: *browser
-    volumes:
-      - steamhunters-browser-data:/var/lib/chromium
   api:
-    build:
-      context: .
-      target: api
-    depends_on:
-      - browser
-      - browser-steamhunters
+    build: .
     environment:
       HOST: 0.0.0.0
-      CHROMIUM_CDP_HOST: browser
-      STEAMHUNTERS_CDP_HOST: browser-steamhunters
       ASSISTED_CDP_HOST: ${ASSISTED_CDP_HOST:-}
       ASSISTED_CDP_PORT: ${ASSISTED_CDP_PORT:-9222}
       ASSISTED_BROWSER_URL: ${ASSISTED_BROWSER_URL:-}
@@ -50,5 +24,3 @@ services:
     restart: unless-stopped
 volumes:
   profile-data:
-  psnprofiles-browser-data:
-  steamhunters-browser-data:

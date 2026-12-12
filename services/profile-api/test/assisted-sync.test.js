@@ -43,7 +43,7 @@ test('assisted sync opens the remote profile once and imports at intervals witho
     assert.equal(sync.status().targets[0].lastRead, snapshot.fetchedAt);
     assert.equal(opens.length, 1);
     assert.equal(reads.length, 4);
-    assert.ok(reads.every(profile => profile.openTab));
+    assert.ok(reads.every(profile => profile.sourceUrl === 'https://psnprofiles.com/ExamplePlayer'));
   } finally {
     await sync.stop();
   }

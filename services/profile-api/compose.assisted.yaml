@@ -16,7 +16,10 @@ services:
     volumes:
       - assisted-browser-data:/config
     shm_size: 256m
+    restart: unless-stopped
   api:
+    depends_on:
+      - browser-assisted
     environment:
       ASSISTED_CDP_HOST: browser-assisted
       ASSISTED_CDP_PORT: '9222'

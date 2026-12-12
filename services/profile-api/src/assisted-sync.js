@@ -6,7 +6,7 @@ const sources = [
   ['steamhunters', 'SteamHunters', 'ASSISTED_STEAM_ID64'],
 ];
 
-export function createAssistedSync(env, lookup, openTab = openVisibleProfile) {
+export function createAssistedSync(env, importProfile, openTab = openVisibleProfile) {
   if (!env.ASSISTED_CDP_HOST) return;
   const requestedInterval = Number(env.ASSISTED_SYNC_SECONDS || 60);
   const seconds = Number.isSafeInteger(requestedInterval) && requestedInterval > 0 && requestedInterval <= 2147483
@@ -15,7 +15,7 @@ export function createAssistedSync(env, lookup, openTab = openVisibleProfile) {
     const id = env[setting]?.trim();
     if (!id) return [];
     try {
-      return [{ label, profile: resolveProfile(env, source, id, true), status: 'Waiting for Chromium' }];
+      return [{ label, profile: resolveProfile(env, source, id), status: 'Waiting for Chromium' }];
     } catch (error) {
       return [{ label, status: 'Check configuration', detail: `${setting}. ${error.message}` }];
     }
@@ -29,7 +29,7 @@ export function createAssistedSync(env, lookup, openTab = openVisibleProfile) {
       if (stopped) break;
       if (!target.profile) continue;
       try {
-        const result = await lookup(target.profile);
+        const result = await importProfile(target.profile);
         if (stopped) break;
         if (!result.error) {
           target.initialised = true;
@@ -41,8 +41,8 @@ export function createAssistedSync(env, lookup, openTab = openVisibleProfile) {
         const { code, message } = result.error;
         if (code === 'PROFILE_TAB_REQUIRED') {
           if (!target.initialised) {
-            target.initialised = true;
             await openTab(env.ASSISTED_CDP_HOST, target.profile.sourceUrl, env.ASSISTED_CDP_PORT);
+            target.initialised = true;
           }
           target.status = 'Open or verify the profile';
           target.detail = 'In Chromium, open the profile tab if it is closed. Complete any verification the site displays.';

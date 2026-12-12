@@ -1576,20 +1576,20 @@
       },
       "048f9642-edad-454a-a61d-3f10084cb460::ach8": {
         "source": "steamhunters",
-        "achievers": 16946,
-        "gameOwners": 32350,
+        "achievers": 16966,
+        "gameOwners": 32382,
         "rarityPct": 80.8,
         "rarityLabel": "Common",
         "sourceUrl": "https://steamhunters.com/apps/2835570/achievements/8/users?sort=unlocked_this",
         "gameTrophiesUrl": null,
-        "importedUtc": "2026-12-11T16:40:13.136Z",
+        "importedUtc": "2026-12-12T08:08:22.030Z",
         "firstTotal": 100,
         "latestTotal": 100,
         "savedRank": {
           "status": "latest",
-          "rank": 16927,
-          "before": 16926,
-          "after": 19,
+          "rank": 16944,
+          "before": 16943,
+          "after": 22,
           "unlockTime": "2026-11-18T21:24:36.0000000Z"
         },
         "firstAchievers": [
@@ -1677,6 +1677,30 @@
         "latestAchievers": [
           {
             "rank": 1,
+            "name": "NebulaQ8",
+            "ts": 1797054600000,
+            "iso": "2026-12-12T05:50:00.000Z",
+            "profileUrl": "https://steamhunters.com/id/NebulaQ8/apps/2835570/achievements",
+            "isSelf": false
+          },
+          {
+            "rank": 2,
+            "name": "surgeryvictims",
+            "ts": 1797026280000,
+            "iso": "2026-12-11T21:58:00.000Z",
+            "profileUrl": "https://steamhunters.com/id/surgeryvictims/apps/2835570/achievements",
+            "isSelf": false
+          },
+          {
+            "rank": 3,
+            "name": "Leo",
+            "ts": 1796998260000,
+            "iso": "2026-12-11T14:11:00.000Z",
+            "profileUrl": "https://steamhunters.com/profiles/76561198839455707/apps/2835570/achievements",
+            "isSelf": false
+          },
+          {
+            "rank": 4,
             "name": "会用户",
             "ts": 1796807460000,
             "iso": "2026-12-09T09:11:00.000Z",
@@ -1684,7 +1708,7 @@
             "isSelf": false
           },
           {
-            "rank": 2,
+            "rank": 5,
             "name": "Jo",
             "ts": 1796783880000,
             "iso": "2026-12-09T02:38:00.000Z",
@@ -1692,7 +1716,7 @@
             "isSelf": false
           },
           {
-            "rank": 3,
+            "rank": 6,
             "name": "struggler",
             "ts": 1796756700000,
             "iso": "2026-12-08T19:05:00.000Z",
@@ -1700,7 +1724,7 @@
             "isSelf": false
           },
           {
-            "rank": 4,
+            "rank": 7,
             "name": "💎Kemal Clutchdaroğlu💎",
             "ts": 1796756220000,
             "iso": "2026-12-08T18:57:00.000Z",
@@ -1708,7 +1732,7 @@
             "isSelf": false
           },
           {
-            "rank": 5,
+            "rank": 8,
             "name": "Zagatsu",
             "ts": 1796712000000,
             "iso": "2026-12-08T06:40:00.000Z",
@@ -1716,7 +1740,7 @@
             "isSelf": false
           },
           {
-            "rank": 6,
+            "rank": 9,
             "name": "Dojo Kanojo Cho",
             "ts": 1796630580000,
             "iso": "2026-12-07T08:03:00.000Z",
@@ -1724,57 +1748,32 @@
             "isSelf": false
           },
           {
-            "rank": 7,
+            "rank": 10,
             "name": "Statik_Project",
             "ts": 1796227620000,
             "iso": "2026-12-02T16:07:00.000Z",
             "profileUrl": "https://steamhunters.com/id/YouFoundMySocials/apps/2835570/achievements",
-            "isSelf": false
-          },
-          {
-            "rank": 8,
-            "name": "安和昴（已红温）",
-            "ts": 1796188500000,
-            "iso": "2026-12-02T05:15:00.000Z",
-            "profileUrl": "https://steamhunters.com/profiles/76561199411874223/apps/2835570/achievements",
-            "isSelf": false
-          },
-          {
-            "rank": 9,
-            "name": "zashi_modest",
-            "ts": 1796128200000,
-            "iso": "2026-12-01T12:30:00.000Z",
-            "profileUrl": "https://steamhunters.com/id/VexZashi/apps/2835570/achievements",
-            "isSelf": false
-          },
-          {
-            "rank": 10,
-            "name": "ItalianChicken",
-            "ts": 1795919820000,
-            "iso": "2026-11-29T02:37:00.000Z",
-            "profileUrl": "https://steamhunters.com/id/edboys/apps/2835570/achievements",
             "isSelf": false
           }
         ]
       },
       "048f9642-edad-454a-a61d-3f10084cb460::ach2": {
         "source": "steamhunters",
-        "achievers": 10727,
-        "gameOwners": 32349,
+        "achievers": 10739,
+        "gameOwners": 32382,
         "rarityPct": 51.1,
         "rarityLabel": "Common",
         "sourceUrl": "https://steamhunters.com/apps/2835570/achievements/2/users?sort=unlocked_this",
         "gameTrophiesUrl": null,
-        "importedUtc": "2026-12-11T15:32:07.516Z",
+        "importedUtc": "2026-12-12T08:07:01.348Z",
         "firstTotal": 99,
         "latestTotal": 100,
         "savedRank": {
           "status": "latest",
-          "rank": 10704,
-          "before": 10703,
-          "after": 23,
-          "unlockTime": "2026-11-18T21:24:36.0000000Z",
-          "preserved": true
+          "rank": 10715,
+          "before": 10714,
+          "after": 24,
+          "unlockTime": "2026-11-18T21:24:36.0000000Z"
         },
         "firstAchievers": [
           {
@@ -1861,6 +1860,14 @@
         "latestAchievers": [
           {
             "rank": 1,
+            "name": "surgeryvictims",
+            "ts": 1797026700000,
+            "iso": "2026-12-11T22:05:00.000Z",
+            "profileUrl": "https://steamhunters.com/id/surgeryvictims/apps/2835570/achievements",
+            "isSelf": false
+          },
+          {
+            "rank": 2,
             "name": "littlekafuu",
             "ts": 1796899920000,
             "iso": "2026-12-10T10:52:00.000Z",
@@ -1868,7 +1875,7 @@
             "isSelf": false
           },
           {
-            "rank": 2,
+            "rank": 3,
             "name": "会用户",
             "ts": 1796808060000,
             "iso": "2026-12-09T09:21:00.000Z",
@@ -1876,7 +1883,7 @@
             "isSelf": false
           },
           {
-            "rank": 3,
+            "rank": 4,
             "name": "💎Kemal Clutchdaroğlu💎",
             "ts": 1796757360000,
             "iso": "2026-12-08T19:16:00.000Z",
@@ -1884,7 +1891,7 @@
             "isSelf": false
           },
           {
-            "rank": 4,
+            "rank": 5,
             "name": "struggler",
             "ts": 1796757300000,
             "iso": "2026-12-08T19:15:00.000Z",
@@ -1892,7 +1899,7 @@
             "isSelf": false
           },
           {
-            "rank": 5,
+            "rank": 6,
             "name": "Dojo Kanojo Cho",
             "ts": 1796705820000,
             "iso": "2026-12-08T04:57:00.000Z",
@@ -1900,7 +1907,7 @@
             "isSelf": false
           },
           {
-            "rank": 6,
+            "rank": 7,
             "name": "『I LOvE』 FoX #twink",
             "ts": 1796657460000,
             "iso": "2026-12-07T15:31:00.000Z",
@@ -1908,7 +1915,7 @@
             "isSelf": false
           },
           {
-            "rank": 7,
+            "rank": 8,
             "name": "abtgn",
             "ts": 1796639160000,
             "iso": "2026-12-07T10:26:00.000Z",
@@ -1916,7 +1923,7 @@
             "isSelf": false
           },
           {
-            "rank": 8,
+            "rank": 9,
             "name": "HomelessGaming",
             "ts": 1796426460000,
             "iso": "2026-12-04T23:21:00.000Z",
@@ -1924,19 +1931,11 @@
             "isSelf": false
           },
           {
-            "rank": 9,
+            "rank": 10,
             "name": "BALAS",
             "ts": 1796397060000,
             "iso": "2026-12-04T15:11:00.000Z",
             "profileUrl": "https://steamhunters.com/id/BALAS310/apps/2835570/achievements",
-            "isSelf": false
-          },
-          {
-            "rank": 10,
-            "name": "ItalianChicken",
-            "ts": 1795920420000,
-            "iso": "2026-11-29T02:47:00.000Z",
-            "profileUrl": "https://steamhunters.com/id/edboys/apps/2835570/achievements",
             "isSelf": false
           }
         ]

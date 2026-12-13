@@ -16,7 +16,9 @@ Profile routes require `Authorization: Bearer <PROFILE_API_TOKEN>`. A request re
 
 The repository's `.codex/config.toml` registers Fly's remote MCP server for this project. After trusting the project, restart Codex and authenticate to Fly from **Settings → MCP servers**. This connection can inspect and manage authorized Fly resources. Fly's MCP toolset currently does not create applications or deploy images, so use `flyctl` for those steps.
 
-Fly.io currently offers up to **$5 of monthly usage credit** on its free plan after a payment method is added. A new account's trial includes two total Machine hours or seven days, whichever comes first. The configured one-CPU, 2 GB shared Machine costs about **$12.70/month in Ashburn when running continuously**, plus the one-gigabyte volume, snapshots and bandwidth; prices vary by region. The Machine stops when idle and starts on a new request, which reduces compute charges. Check [Fly pricing](https://fly.io/pricing/) before leaving it deployed.
+Fly.io's current Free plan gives a new account without a card a **one-time $1 usage credit for seven days**. While using that credit, Fly forcibly stops each Machine after five minutes of continuous runtime, even if it is busy. With a card, the personal Free plan includes $5 of usage each month; if usage exceeds that allowance, Fly says the organization moves to Pay As You Go and bills that month's usage at standard rates from the first cent. This service is configured to autostart on requests, but can have cold starts after Fly stops it.
+
+The configured one-CPU, 2 GB shared Machine costs **$13.39/month in Ashburn when running continuously**, plus **$0.15/month for the one-gigabyte volume**, snapshots and bandwidth; Machine prices vary by region. Auto-stop reduces compute charges while idle, while the volume remains billable. Check [Fly's Free plan](https://fly.io/docs/about/free-trial/) and [current pricing](https://fly.io/docs/about/pricing/) before leaving it deployed.
 
 1. Install the Fly CLI and sign in. From this directory, create the app from `fly.toml` without deploying:
 

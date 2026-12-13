@@ -750,6 +750,14 @@ func makeStatusPage(i *importer, browserURL string) []byte {
 
 func (i *importer) handler(env map[string]string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
+		w.Header().Set("Access-Control-Max-Age", "600")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
 		if r.Method != "GET" {
 			w.Header().Set("Allow", "GET")
 			writeFailure(w, 405, "METHOD_NOT_ALLOWED", "Use GET for this API.", 0)

@@ -56,7 +56,6 @@ Errors use `{ "error": { "code": "…", "message": "…" } }`. The API returns `
 
 ## Dashboard integration and rollout
 
-1. Verify one known page from each source in the authenticated Chromium session and confirm that the page cache and structured API response contain the expected values.
-2. Check both parsers against representative trophy and leaderboard page content before using automated refreshes.
-3. Add a local refresh client that reads known source URLs from `community_data.json`, calls the hosted API with server-side credentials, and persists the resulting trophy, game and rank data through the existing community persistence code. GitHub Pages continues to publish static exports without service credentials.
-4. Deploy the authenticated pilot. Track cache hits, browser seconds, source blocks and extraction failures using counts and timings. Keep profile IDs, page contents and credentials out of operational logs.
+The local dashboard now has a **Fly Chromium-Sync** panel in its Updates tab. It loads saved trophy URLs from `community_data.json`, requests their rendered pages through `/api/inbox`, and passes them through the existing trophy parser. It reads stored PSNProfiles game pages through `/api/game` and stores guide links and game statistics under `psnp.gameInfo`. The leaderboard controls call `/api/leaderboard` for country and world placement.
+
+The user enters the bearer token from the ignored local `.env.fly` file. The dashboard stores it in the local browser's `localStorage`, never in `community_data.json`; API calls send it in the `Authorization` header. Refreshes start only on a user click. The Fly service applies its lazy 60-second cache and waits 2.5 seconds between uncached Chromium navigations. GitHub Pages remains read-only and does not receive the API token.

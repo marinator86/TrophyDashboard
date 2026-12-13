@@ -30,6 +30,14 @@ unset PROFILE_API_TOKEN BROWSER_ACCESS_USERNAME BROWSER_ACCESS_PASSWORD
 
 `/api/inbox` returns the exact raw page fields consumed by the existing TrophyDashboard import parser. Its first/latest achiever lists now preserve up to 50 rows so the dashboard can calculate saved unlock ranks against the full captured range.
 
+## Dashboard integration
+
+Open the dashboard with `open_dashboard.bat`, then use **Updates → Fly Chromium-Sync**. Copy `PROFILE_API_TOKEN` from `services/profile-api/.env.fly` into the token field and save it. The dashboard keeps the token in that browser's local storage; it is not written to `community_data.json`. The default API URL already points to this Fly app.
+
+**Fetch saved pages** requests known trophy pages through `/api/inbox` and PSNProfiles game pages through `/api/game`. The existing dashboard parser imports trophy data, while guide links and game statistics are stored under `psnp.gameInfo` in `community_data.json`. **Fetch country and world ranks** uses `/api/leaderboard` and stores nearby players and rank snapshots. Refreshes start only on a user click; the lazy cache defaults to 60 seconds and uncached Chromium navigations are spaced by 2.5 seconds.
+
+If the service asks for site verification, open **Open Chromium**, complete it in the visible browser, then retry the dashboard refresh. API calls send the token in the `Authorization` header. The API allows cross-origin GET requests for this dashboard integration and does not use browser cookies for API authentication.
+
 ## Fly.io single-container deployment
 
 `Dockerfile.fly` puts the API, visible Chromium, Xvfb desktop, noVNC viewer and the authenticated HTTPS front end into one Fly Machine. Chromium's profile and the SQLite database share a persistent one-gigabyte Fly Volume under `/data`. CDP, VNC and the websockify port stay bound to loopback. Only the API and password-protected browser viewer are exposed through the HTTPS front end.

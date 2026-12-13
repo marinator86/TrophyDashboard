@@ -15,8 +15,8 @@ Ein lokales, plattformübergreifendes Trophy- & Achievement-Dashboard im PSNProf
 - **Statistiken (mit Drag-to-Zoom):** Donut-Diagramme (Plattformen, Trophäen, Punkte, Seltenheit, Komplettierung, Spielzeit), Monatsaktivität, Trophäen-Progression, **Level-Verlauf**, **DE- & Welt-Rang-Verlauf** sowie Aktivität nach Uhrzeit und Wochentag.
 - **PSNProfiles & SteamHunters Sync:**
   - Speichert First/Latest Achievers pro Trophäe sowie deine **DE- und Welt-Leaderboard-Platzierung** in `community_data.json`.
-  - **1-Klick-Bookmarklet** (*„Ans Dashboard senden“*): sendet geöffnete PSNProfiles-/SteamHunters-Seiten per Knopfdruck direkt an den lokalen Server (`/api/inbox`).
-  - **Updates-Tab:** Zeigt fällige Re-Scans älterer Trophäen- und Leaderboard-Stände sowie den manuellen **Playnite-Spielzeiten-Sync**.
+  - **Fly Chromium-Sync:** Ruft gespeicherte Trophäen- und Spielseiten über den verifizierten Chromium-Service ab und übernimmt Achievers, Seltenheit, Spielstatistiken sowie den Guide-Link.
+  - **Updates-Tab:** Konfiguriert den Fly-API-Token lokal im Browser, aktualisiert Community-Daten auf Klick und zeigt fällige Stände sowie den manuellen **Playnite-Spielzeiten-Sync**.
 - **Automatischer Web-Read-Only-Modus:** Über `https://` oder den `--portable`-Export blendet das Dashboard Bearbeitungsfunktionen, Updates-Tab, Export/Import und lokale Hinweise automatisch aus.
 - **Lokale Backups:** Vor jeder Änderung an `community_data.json` wird ein Snapshot unter `backups/` (max. 30 Versionen) angelegt.
 
@@ -73,4 +73,4 @@ Ein lokales, plattformübergreifendes Trophy- & Achievement-Dashboard im PSNProf
 
 - [Konzept](docs/profile-api-concept.md) für einen eigenständigen Webdienst mit PSNProfiles, SteamHunters und sichtbarem Chromium.
 - [Fly.io-Ein-Container-Deployment](services/profile-api/README.md#flyio-single-container-deployment) für API, sichtbares Chromium und passwortgeschützten Browserzugang.
-- [Import auf Anfrage aus geöffneten Tabs](services/profile-api/README.md#local-api-and-remote-chromium) mit manueller Verifizierung und lokalem oder entferntem Chromium.
+- [Trophäen-, Spiel- und Rangdaten auf Anfrage](services/profile-api/README.md#dashboard-anbindung) mit manueller Verifizierung und lokalem oder entferntem Chromium.

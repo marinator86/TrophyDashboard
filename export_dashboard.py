@@ -651,7 +651,7 @@ def main():
     community_json = OUT_DIR / "community_data.json"
     community_js = target_dir / "community_data.js"
     if not community_json.is_file():
-        community_data = {"psnp": {"trophies": {}, "gameUrls": {}}, "ranks": {"latest": {}, "history": []}}
+        community_data = {"psnp": {"trophies": {}, "gameUrls": {}, "gameInfo": {}}, "ranks": {"latest": {}, "history": []}}
         with open(community_json, "w", encoding="utf-8", newline="\n") as f:
             json.dump(community_data, f, ensure_ascii=False, indent=2)
             f.write("\n")

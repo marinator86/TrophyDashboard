@@ -12,7 +12,7 @@ Profile routes require `Authorization: Bearer <PROFILE_API_TOKEN>`. A request re
 
 ## Current test deployment
 
-The [test API](https://scaling-umbrella-q57xg6wjp29qr-8787.app.github.dev/) is scheduled for a one-week trial through **20 December 2026**. The public [health endpoint](https://scaling-umbrella-q57xg6wjp29qr-8787.app.github.dev/healthz) responds while the Codespace is running. GitHub stops idle Codespaces after 30 minutes by default. If the deployment is offline during the trial, ask the operator to resume it. [GitHub Codespaces timeouts](https://docs.github.com/en/codespaces/setting-your-user-preferences/setting-your-timeout-period-for-github-codespaces)
+The [test API](https://scaling-umbrella-q57xg6wjp29qr-8787.app.github.dev/) is available for testing until **14 December 2026 at 12:00 CET (11:00 UTC)**. The public [health endpoint](https://scaling-umbrella-q57xg6wjp29qr-8787.app.github.dev/healthz) responds while the Codespace is running. GitHub stops idle Codespaces after 30 minutes by default. The operator resumes it for test sessions during this window to preserve included compute time. [GitHub Codespaces timeouts](https://docs.github.com/en/codespaces/setting-your-user-preferences/setting-your-timeout-period-for-github-codespaces)
 
 Ask the deployment operator for the API bearer token through a private channel. The token grants access to the profile routes. The Chromium viewer requires the Codespace owner's GitHub session. Ask the operator to open the requested profile and handle any site verification if the API reports that its tab is missing or still loading.
 

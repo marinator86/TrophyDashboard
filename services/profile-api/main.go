@@ -768,7 +768,7 @@ func makeStatusPage(i *importer, browserURL string) []byte {
 	if rows.Len() > 0 {
 		content = "<ul>" + rows.String() + "</ul>"
 	}
-	html := fmt.Sprintf(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="refresh" content="10"><title>Profile imports</title><style>body{background:#f0f4f8;color:#18263a;font:16px/1.5 system-ui,sans-serif;margin:0}main{max-width:680px;margin:48px auto;padding:0 20px}h1{font-size:2rem;margin:0 0 12px}ul{list-style:none;padding:0;display:grid;gap:12px}li{background:white;border:1px solid #d5dfe9;border-radius:10px;padding:18px 22px}h2{margin:0 0 6px;font-size:1.15rem}p{margin:8px 0}.button{display:inline-block;background:#174878;color:white;text-decoration:none;padding:9px 16px;border-radius:6px;margin:8px 0}</style></head><body><main><h1>Profile imports</h1><p>Complete any verification in Chromium and leave the profile tabs open. An API request reads the tab when the cached snapshot is missing or at least %d seconds old.</p>%s%s</main></body></html>`, seconds, link, content)
+	html := fmt.Sprintf(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Profile imports</title><style>body{background:#f0f4f8;color:#18263a;font:16px/1.5 system-ui,sans-serif;margin:0}main{max-width:680px;margin:48px auto;padding:0 20px}h1{font-size:2rem;margin:0 0 12px}ul{list-style:none;padding:0;display:grid;gap:12px}li{background:white;border:1px solid #d5dfe9;border-radius:10px;padding:18px 22px}h2{margin:0 0 6px;font-size:1.15rem}p{margin:8px 0}.button{display:inline-block;background:#174878;color:white;text-decoration:none;padding:9px 16px;border-radius:6px;margin:8px 0}</style></head><body><main><h1>Profile imports</h1><p>Complete any verification in Chromium and leave the profile tabs open. An API request reads the tab when the cached snapshot is missing or at least %d seconds old.</p><p>Fly Proxy may stop this Machine after inactivity, typically in about 5–10 minutes; a new request starts it again. The exact idle delay is controlled by Fly.</p>%s%s</main></body></html>`, seconds, link, content)
 	return []byte(html)
 }
 
@@ -788,7 +788,14 @@ func (i *importer) handler(env map[string]string) http.Handler {
 			return
 		}
 		if r.URL.Path == "/healthz" {
-			writeJSON(w, 200, map[string]string{"status": "ok"})
+			writeJSON(w, 200, map[string]any{
+				"status": "ok",
+				"machinePolicy": map[string]string{
+					"autoStop":  "when-idle (Fly Proxy default)",
+					"autoStart": "on-request",
+					"idleDelay": "about 5-10 minutes; Fly Proxy checks every few minutes and the exact delay is not configurable",
+				},
+			})
 			return
 		}
 		if strings.HasPrefix(r.URL.Path, "/api/") {

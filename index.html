@@ -5174,6 +5174,10 @@
   let profileApiPanelOpen = false;
   let profileApiStatusMessage = '';
   let profileApiStatusError = false;
+  let profileApiScheduleBase = '';
+  let profileApiScheduleCheckedAt = 0;
+  let profileApiScheduleRequest = null;
+  let profileApiScheduleMessage = 'Fly stoppt die Machine nach Inaktivität und startet sie bei einem Request.';
   function setProfileApiStatus(message, isError = false) {
     profileApiStatusMessage = String(message || '');
     profileApiStatusError = Boolean(isError);
@@ -5182,6 +5186,43 @@
       el.textContent = profileApiStatusMessage;
       el.style.color = profileApiStatusError ? '#fca5a5' : 'var(--text-dim)';
     }
+  }
+
+  function refreshProfileApiSchedule(force = false) {
+    const config = loadProfileApiConfig();
+    const base = config.base;
+    if (base !== profileApiScheduleBase) {
+      profileApiScheduleBase = base;
+      profileApiScheduleCheckedAt = 0;
+      profileApiScheduleMessage = 'Fly stoppt die Machine nach Inaktivität und startet sie bei einem Request.';
+    }
+    const updateLabel = () => {
+      const el = document.getElementById('profileApiSchedule');
+      if (el) el.textContent = profileApiScheduleMessage;
+    };
+    updateLabel();
+    if (!force && Date.now() - profileApiScheduleCheckedAt < 5 * 60 * 1000) return;
+    if (profileApiScheduleRequest) return;
+    const requestBase = base;
+    profileApiScheduleRequest = (async () => {
+      try {
+        const response = await fetch(base + '/healthz', { cache: 'no-store' });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error('Health check unavailable');
+        const policy = data && data.machinePolicy;
+        if (policy && policy.autoStop && policy.autoStart) {
+          profileApiScheduleMessage = 'Fly Auto-Stop: bei Inaktivität (meist ca. 5–10 Min.; Fly prüft alle paar Minuten, exakt einstellbar ist die Zeit nicht). Start bei neuer Anfrage.';
+        } else {
+          profileApiScheduleMessage = 'API erreichbar; Machine-Auto-Stop-Policy wird nicht gemeldet.';
+        }
+      } catch {
+        profileApiScheduleMessage = 'Fly Auto-Stop: bei Inaktivität; Start bei neuer Anfrage. Health-Check derzeit nicht erreichbar.';
+      } finally {
+        if (profileApiScheduleBase === requestBase) profileApiScheduleCheckedAt = Date.now();
+        profileApiScheduleRequest = null;
+        if (profileApiScheduleBase === requestBase) updateLabel();
+      }
+    })();
   }
 
   async function profileApiGet(path) {
@@ -5579,6 +5620,7 @@
               <input id="profileApiTokenInput" type="password" value="${esc(profileApiConfig.token)}" autocomplete="off" placeholder="Token aus .env.fly">
             </label>
           </div>
+          <span id="profileApiSchedule" style="font-size:12px;color:var(--text-dim)">${esc(profileApiScheduleMessage)}</span>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
             <button type="button" class="btn-sm" id="profileApiSaveBtn">Zugang speichern</button>
             <button type="button" class="btn-sm-primary" id="profileApiSyncBtn" ${profileApiSyncBusy ? 'disabled' : ''}>Gespeicherte Seiten abrufen</button>
@@ -5614,6 +5656,7 @@
 
     const profileApiSetup = document.getElementById('profileApiSetup');
     if (profileApiSetup) profileApiSetup.addEventListener('toggle', () => { profileApiPanelOpen = profileApiSetup.open; });
+    refreshProfileApiSchedule();
     const profileApiSaveBtn = document.getElementById('profileApiSaveBtn');
     if (profileApiSaveBtn) {
       profileApiSaveBtn.addEventListener('click', () => {

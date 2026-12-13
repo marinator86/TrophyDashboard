@@ -4,7 +4,7 @@ This standalone Go service reads PSNProfiles and SteamHunters data through a per
 
 | GET route | Response |
 | --- | --- |
-| `/healthz` | Liveness. |
+| `/healthz` | Liveness and Fly's idle autostop/autostart policy. |
 | `/v1/psnprofiles/profiles/{onlineId}` | Display name, trophy level, trophy counts and ranks when present. |
 | `/v1/steamhunters/profiles/{steamId64}` | Display name, achievement count, completed-game count and rank when present. |
 | `/api/inbox?url=<source-page>` | Raw page object (`url`, `title`, `text`, `html`) for the dashboard's existing import parser. |
@@ -44,9 +44,15 @@ If the service asks for site verification, open **Open Chromium**, complete it i
 
 The repository's `.codex/config.toml` registers Fly's remote MCP server for this project. After trusting the project, restart Codex and authenticate to Fly from **Settings → MCP servers**. This connection can inspect and manage authorized Fly resources. Fly's MCP toolset currently does not create applications or deploy images, so use `flyctl` for those steps.
 
-Fly.io's current Free plan gives a new account without a card a **one-time $1 usage credit for seven days**. While using that credit, Fly forcibly stops each Machine after five minutes of continuous runtime, even if it is busy. With a card, the personal Free plan includes $5 of usage each month; if usage exceeds that allowance, Fly says the organization moves to Pay As You Go and bills that month's usage at standard rates from the first cent. This service is configured to autostart on requests, but can have cold starts after Fly stops it.
+Fly.io's current Free plan gives a new account without a card a **one-time $1 usage credit for seven days**. While using that credit, Fly forcibly stops each Machine after five minutes of continuous runtime, even if it is busy. With a card, the personal Free plan includes $5 of usage each month; if usage exceeds that allowance, Fly says the organization moves to Pay As You Go and bills that month's usage at standard rates from the first cent. With idle autostop enabled, the Machine may have a cold start after a quiet period.
 
-The configured one-CPU, 512 MB shared Machine is about **$3.69/month when running continuously** at current Fly pricing, plus **$0.15/month for the one-gigabyte volume**, snapshots and bandwidth; prices vary by region. Auto-stop reduces compute charges while idle, while the volume remains billable. The 512 MB allocation gives Chromium, the visible desktop and the Go API more room together. Check [Fly's Free plan](https://fly.io/docs/about/free-trial/) and [current pricing](https://fly.io/docs/about/pricing/) before leaving it deployed.
+The configured one-CPU, 1 GB shared Machine is about **$6.70/month when running continuously** at current Fly pricing, plus **$0.15/month for the one-gigabyte volume**, snapshots and bandwidth; prices vary by region. Fly's idle autostop reduces compute charges while the Machine is stopped; volume storage remains billable. Check [Fly's Free plan](https://fly.io/docs/about/free-trial/) and [current pricing](https://fly.io/docs/about/pricing/) before leaving it deployed.
+
+## Fly idle autostop and autostart
+
+The HTTP service sets `auto_stop_machines = 'stop'`, `auto_start_machines = true`, and `min_machines_running = 0`. Fly Proxy stops the Machine when it has no incoming traffic and starts it again for a new request. `/healthz` reports this policy, and **Updates → Fly Chromium-Sync** displays it.
+
+Fly Proxy checks for excess capacity every few minutes. Expect about 5–10 minutes after the last request; it does not expose a setting for an exact 10-minute idle timer. See [Fly Proxy autostop/autostart](https://docs.fly.io/reference/fly-proxy-autostop-autostart). This API does not refresh trophy data in the background: the dashboard fetches it after a user click, and the 60-second cache only determines whether a request needs a live page read.
 
 1. Install the Fly CLI and sign in. From this directory, create the app from `fly.toml` without deploying:
 

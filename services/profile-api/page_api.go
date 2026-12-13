@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -284,22 +285,8 @@ func (i *importer) navigatePage(targetURL string) (*scrapedPage, *lookupError) {
 	if err != nil {
 		return nil, fail(503, "ASSISTED_BROWSER_UNAVAILABLE", "The visible browser is unavailable.")
 	}
-	resp, err := noRedirectClient.Get(endpoint + "/json/version")
+	versionPath, err := browserVersionPath(endpoint)
 	if err != nil {
-		return nil, fail(503, "ASSISTED_BROWSER_UNAVAILABLE", "The visible browser is unavailable.")
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fail(503, "ASSISTED_BROWSER_UNAVAILABLE", "The visible browser is unavailable.")
-	}
-	var version struct {
-		WebSocket string `json:"webSocketDebuggerUrl"`
-	}
-	if json.NewDecoder(resp.Body).Decode(&version) != nil {
-		return nil, fail(503, "ASSISTED_BROWSER_UNAVAILABLE", "The visible browser is unavailable.")
-	}
-	versionURL, err := url.Parse(version.WebSocket)
-	if err != nil || !chromeIDPath.MatchString(versionURL.Path) {
 		return nil, fail(503, "ASSISTED_BROWSER_UNAVAILABLE", "The visible browser is unavailable.")
 	}
 	targetID := i.pendingPages[targetURL]
@@ -311,9 +298,14 @@ func (i *importer) navigatePage(targetURL string) (*scrapedPage, *lookupError) {
 		var target struct {
 			TargetID string `json:"targetId"`
 		}
-		if err := withCDP(endpoint, versionURL.Path, func(c *cdpClient) error {
+		if err := withCDP(endpoint, versionPath, func(c *cdpClient) error {
 			return c.command("Target.createTarget", map[string]any{"url": "about:blank", "newWindow": false}, &target)
-		}); err != nil || !pageIDPattern.MatchString(target.TargetID) {
+		}); err != nil {
+			log.Printf("CDP Target.createTarget failed: %v", err)
+			return nil, fail(503, "ASSISTED_BROWSER_UNAVAILABLE", "The visible browser could not open a new tab.")
+		}
+		if !pageIDPattern.MatchString(target.TargetID) {
+			log.Printf("Chromium returned an unsupported target ID")
 			return nil, fail(503, "ASSISTED_BROWSER_UNAVAILABLE", "The visible browser could not open a new tab.")
 		}
 		targetID = target.TargetID
@@ -360,7 +352,7 @@ func (i *importer) navigatePage(targetURL string) (*scrapedPage, *lookupError) {
 					return nil, fail(409, "CHALLENGE_REQUIRED", "Complete the site verification in the visible Chromium tab, then retry the request.")
 				}
 				if page.FetchedAt.IsZero() && page.Text != "" && len(page.Text) > 40 {
-					if closeErr := closeBrowserTarget(endpoint, versionURL.Path, targetID); closeErr != nil {
+					if closeErr := closeBrowserTarget(endpoint, versionPath, targetID); closeErr != nil {
 						return nil, fail(503, "ASSISTED_BROWSER_UNAVAILABLE", "The source was read, but its browser tab could not be closed.")
 					}
 					delete(i.pendingPages, targetURL)

@@ -50,8 +50,8 @@ type profile struct {
 var (
 	psnIDPattern   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{2,15}$`)
 	steamIDPattern = regexp.MustCompile(`^[0-9]{17}$`)
-	pageIDPattern  = regexp.MustCompile(`^[a-f0-9]+$`)
-	chromeIDPath   = regexp.MustCompile(`^/devtools/browser/[a-f0-9-]+$`)
+	pageIDPattern  = regexp.MustCompile(`(?i)^[a-f0-9-]{1,64}$`)
+	chromeIDPath   = regexp.MustCompile(`(?i)^/devtools/browser/[a-f0-9-]{1,64}$`)
 	steamPath      = regexp.MustCompile(`^/(id/[A-Za-z0-9_-]+|profiles/[0-9]{17})(/games)?/?$`)
 	integerValue   = regexp.MustCompile(`^#?\s*\d[\d,]*$`)
 	integerFormat  = regexp.MustCompile(`^\d+$|^\d{1,3}(?:,\d{3})+$`)
@@ -508,30 +508,51 @@ func browserEndpoint(host, port string) (string, error) {
 
 var noRedirectClient = &http.Client{Timeout: 3 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
+func browserVersionPath(endpoint string) (string, error) {
+	deadline := time.Now().Add(20 * time.Second)
+	var lastErr error
+	for {
+		resp, err := noRedirectClient.Get(endpoint + "/json/version")
+		if err != nil {
+			lastErr = err
+		} else {
+			var version struct {
+				WebSocket string `json:"webSocketDebuggerUrl"`
+			}
+			if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+				lastErr = fmt.Errorf("Chromium CDP returned HTTP %d", resp.StatusCode)
+			} else if err := json.NewDecoder(resp.Body).Decode(&version); err != nil {
+				lastErr = err
+			} else {
+				browserURL, parseErr := url.Parse(version.WebSocket)
+				if parseErr == nil && chromeIDPath.MatchString(browserURL.Path) {
+					resp.Body.Close()
+					return browserURL.Path, nil
+				}
+				lastErr = errors.New("Chromium CDP returned an invalid browser endpoint")
+			}
+			resp.Body.Close()
+		}
+		if !time.Now().Before(deadline) {
+			if lastErr == nil {
+				lastErr = errors.New("Chromium CDP did not become ready")
+			}
+			return "", lastErr
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+}
+
 func openVisibleProfile(host, sourceURL, port string) error {
 	endpoint, err := browserEndpoint(host, port)
 	if err != nil {
 		return err
 	}
-	resp, err := noRedirectClient.Get(endpoint + "/json/version")
+	browserPath, err := browserVersionPath(endpoint)
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return errors.New("visible browser unavailable")
-	}
-	var version struct {
-		WebSocket string `json:"webSocketDebuggerUrl"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&version); err != nil {
-		return err
-	}
-	u, err := url.Parse(version.WebSocket)
-	if err != nil || !chromeIDPath.MatchString(u.Path) {
-		return errors.New("invalid Chromium browser endpoint")
-	}
-	return withCDP(endpoint, u.Path, func(c *cdpClient) error {
+	return withCDP(endpoint, browserPath, func(c *cdpClient) error {
 		return c.command("Target.createTarget", map[string]any{"url": sourceURL}, nil)
 	})
 }
@@ -541,6 +562,9 @@ func readOpenProfile(host, port string, p profile) (*browserEvidence, *lookupErr
 	path := strings.TrimSuffix(target.Path, "/")
 	endpoint, err := browserEndpoint(host, port)
 	if err != nil {
+		return nil, fail(503, "ASSISTED_BROWSER_UNAVAILABLE", "The visible browser is unavailable.")
+	}
+	if _, err := browserVersionPath(endpoint); err != nil {
 		return nil, fail(503, "ASSISTED_BROWSER_UNAVAILABLE", "The visible browser is unavailable.")
 	}
 	resp, err := noRedirectClient.Get(endpoint + "/json/list")

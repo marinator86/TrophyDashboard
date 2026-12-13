@@ -446,8 +446,9 @@ func parseTrophyPage(page *scrapedPage) (map[string]any, *lookupError) {
 		source = "psnprofiles"
 	}
 	text := strings.ReplaceAll(page.Text, "\r", "")
-	clean := strings.TrimSpace(text)
+	clean := strings.NewReplacer("\u2009", " ", "\u200a", " ", "\u202f", " ").Replace(strings.TrimSpace(text))
 	achievers := firstIntegerMatch(clean, regexp.MustCompile(`(?i)([\d,]+)\s*Achievers\b`))
+	var steamHuntersRarity *float64
 	if psnp {
 		matches := regexp.MustCompile(`(?i)([\d,]+)\s*Achievers\b`).FindAllStringSubmatchIndex(clean, -1)
 		for _, match := range matches {
@@ -460,39 +461,33 @@ func parseTrophyPage(page *scrapedPage) (map[string]any, *lookupError) {
 				break
 			}
 		}
-	} else {
-		if m := regexp.MustCompile(`(?i)Showing\s+([\d.,]+)\s*[–-]\s*([\d.,]+)\s+of\s+([\d.,]+)\s+players`).FindStringSubmatch(clean); len(m) == 4 {
-			achievers = parseCommaInt(m[3])
-		}
-		if m := regexp.MustCompile(`([\d.,]+)\s*/\s*([\d.,]+)\s+[\d.,]+\s*%`).FindStringSubmatch(clean); len(m) == 3 {
-			achievers = parseCommaInt(m[1])
-		}
+	} else if m := regexp.MustCompile(`(?m)^\s*([\d.,]+)\s*/\s*[\d.,]+\s+[\d.,]+\s+([\d.,]+)\s*%\s*$`).FindStringSubmatch(clean); len(m) == 3 {
+		achievers = parseCommaInt(m[1])
+		steamHuntersRarity = parseDecimal(m[2])
 	}
 	var rarityPct *float64
 	rarityLabel := ""
 	if m := regexp.MustCompile(`(?i)([\d.,]+)\s*%\s*(Ultra Rare|Very Rare|Rare|Uncommon|Common)\b`).FindStringSubmatch(clean); len(m) == 3 {
 		rarityPct = parseDecimal(m[1])
 		rarityLabel = m[2]
-	} else if !psnp {
-		if m := regexp.MustCompile(`([\d.,]+)\s*/\s*[\d.,]+\s+([\d.,]+)\s*%`).FindStringSubmatch(clean); len(m) == 3 {
-			rarityPct = parseDecimal(m[2])
-			if rarityPct != nil {
-				switch {
-				case *rarityPct <= 5:
-					rarityLabel = "Ultra Rare"
-				case *rarityPct <= 15:
-					rarityLabel = "Very Rare"
-				case *rarityPct <= 40:
-					rarityLabel = "Rare"
-				default:
-					rarityLabel = "Common"
-				}
-			}
+	} else if !psnp && steamHuntersRarity != nil {
+		rarityPct = steamHuntersRarity
+		switch {
+		case *rarityPct <= 5:
+			rarityLabel = "Ultra Rare"
+		case *rarityPct <= 15:
+			rarityLabel = "Very Rare"
+		case *rarityPct <= 40:
+			rarityLabel = "Rare"
+		default:
+			rarityLabel = "Common"
 		}
 	}
 	var gameOwners *int64
 	if m := regexp.MustCompile(`(?i)([\d,]+)\s*Game Owners`).FindStringSubmatch(clean); len(m) == 2 {
 		gameOwners = parseCommaInt(m[1])
+	} else if !psnp {
+		gameOwners = integerNearLabel(clean, regexp.MustCompile(`(?i)Players\s*&\s*Owners`))
 	}
 	var gameURL string
 	if psnp {

@@ -48,7 +48,7 @@ Errors use `{ "error": { "code": "…", "message": "…" } }`. The API returns `
 
 ## Hosting
 
-- Deploy the API and Chromium in separate containers on a Linux host. Run both as unprivileged users, use a reverse proxy for HTTPS, and persist normalized snapshots in SQLite. Set `PROFILE_API_TOKEN` as a server-side environment secret. Publish only the HTTP service through the reverse proxy.
+- Use GitHub Codespaces as the default trial deployment. Run the API and Chromium in separate Compose containers. Forward only the HTTP API as a public HTTPS port and keep the Chromium viewer private. On a standalone Linux host, use an HTTPS reverse proxy for the API. Set `PROFILE_API_TOKEN` as a server-side secret and persist normalized snapshots in SQLite. [Deployment and access](../services/profile-api/README.md#default-deployment-in-github-codespaces)
 - Cache successful imports by source and profile ID. Retain the last snapshot for six hours or the configured cache age, whichever is longer. Coalesce concurrent imports for the same profile. Delete affected snapshots when an import confirms the profile is private or gone. Evict expired rows and keep raw page content out of storage.
 - Read one profile tab at a time. Test connectivity between the browser host and API host before enabling either source.
 

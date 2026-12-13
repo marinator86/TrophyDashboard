@@ -10,9 +10,47 @@ This standalone Node.js service imports profile stats from a visible Chromium se
 
 Profile routes require `Authorization: Bearer <PROFILE_API_TOKEN>`. A request returns the snapshot while it is younger than `PROFILE_CACHE_SECONDS` (60 seconds by default). A request with an older or missing snapshot reads the open tab. If that read fails, a previous snapshot can be served as `stale` for up to six hours after its import. The retention window grows to match the configured cache age if it exceeds six hours.
 
-## Start the service
+## Current test deployment
 
-Set `PROFILE_API_TOKEN` in the environment or an ignored `.env` file in this directory. Set `ASSISTED_PSN_ONLINE_ID` or `ASSISTED_STEAM_ID64` for profiles the service should open on their first request. Set `PROFILE_CACHE_SECONDS` to change the cache age. Existing `ASSISTED_SYNC_SECONDS` settings still work as a fallback for the cache age.
+The [test API](https://scaling-umbrella-q57xg6wjp29qr-8787.app.github.dev/) is scheduled for a one-week trial through **20 December 2026**. The public [health endpoint](https://scaling-umbrella-q57xg6wjp29qr-8787.app.github.dev/healthz) responds while the Codespace is running. GitHub stops idle Codespaces after 30 minutes by default. If the deployment is offline during the trial, ask the operator to resume it. [GitHub Codespaces timeouts](https://docs.github.com/en/codespaces/setting-your-user-preferences/setting-your-timeout-period-for-github-codespaces)
+
+Ask the deployment operator for the API bearer token through a private channel. The token grants access to the profile routes. The Chromium viewer requires the Codespace owner's GitHub session. Ask the operator to open the requested profile and handle any site verification if the API reports that its tab is missing or still loading.
+
+Enter the token at the prompt in a Bash terminal and try both verified test profiles.
+
+```bash
+base=https://scaling-umbrella-q57xg6wjp29qr-8787.app.github.dev
+read -rs -p 'Profile API token: ' PROFILE_API_TOKEN
+printf '\n'
+curl -fsS -H "Authorization: Bearer ${PROFILE_API_TOKEN}" \
+  "$base/v1/psnprofiles/profiles/The_X_Detective"
+curl -fsS -H "Authorization: Bearer ${PROFILE_API_TOKEN}" \
+  "$base/v1/steamhunters/profiles/76561197982003783"
+unset PROFILE_API_TOKEN
+```
+
+## Default deployment in GitHub Codespaces
+
+1. On the repository branch containing `services/profile-api`, open **Code → Codespaces → Create codespace**. Open the Codespace in the browser or VS Code. [Creating a Codespace](https://docs.github.com/en/codespaces/developing-in-a-codespace/creating-a-codespace-for-a-repository)
+2. Start the API and visible Chromium from the repository root. The command creates an API token in the service's ignored `.env` file if the file is absent. If the file exists, make sure it already sets `PROFILE_API_TOKEN`.
+
+   ```bash
+   cd services/profile-api
+   if [ ! -e .env ]; then
+     (umask 077; printf 'PROFILE_API_TOKEN=%s\n' "$(openssl rand -hex 32)" > .env)
+   fi
+   export ASSISTED_BROWSER_URL="https://${CODESPACE_NAME}-15800.${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN}/"
+   docker compose -f compose.yaml -f compose.assisted.yaml up -d --build
+   ```
+
+3. In the **Ports** panel, add port `8787` and set **Port Visibility → Public**. Use its forwarded HTTPS URL as the API base URL. Forward port `15800` as **Private** for the Chromium viewer. CDP port `9222` stays on the Docker network. [Codespaces port forwarding](https://docs.github.com/en/codespaces/developing-in-a-codespace/forwarding-ports-in-your-codespace)
+4. Open the private viewer and prepare the profile tabs. Check `/healthz` over the public URL, then call a profile route with the API token. When testing is finished, stop the Codespace from [Your Codespaces](https://github.com/codespaces).
+
+Set `ASSISTED_PSN_ONLINE_ID` or `ASSISTED_STEAM_ID64` in `.env` for profiles the service should open on their first request. Set `PROFILE_CACHE_SECONDS` to change the cache age. Existing `ASSISTED_SYNC_SECONDS` settings still work as a fallback for the cache age.
+
+## Other deployment options
+
+Set `PROFILE_API_TOKEN` in the environment or an ignored `.env` file in this directory.
 
 ### Local Chromium
 
@@ -40,13 +78,13 @@ docker compose up -d --build
 
 ## Verification and on-demand imports
 
-Open the [local import status page](http://127.0.0.1:8787/) and select **Open Chromium**. The first request for a configured profile opens its tab if needed. If the API returns `409`, open the profile or complete its site verification in Chromium, then retry the request. Leave the tabs open. Refresh a tab in Chromium when you want the latest source data. The service reads the tab only on an API cache miss or after the cache age has elapsed. The status page shows the time of the last successful import.
+Open the import status page at the API base URL and select **Open Chromium**. The first request for a configured profile opens its tab if needed. If the API returns `409`, open the profile or complete its site verification in Chromium, then retry the request. Leave the tabs open. Refresh a tab in Chromium when you want the latest source data. The service reads the tab only on an API cache miss or after the cache age has elapsed. The status page shows the time of the last successful import.
 
 The `/open-tab` suffix remains an alias with the same cache behavior.
 
 ## Hosting and tests
 
-For a web deployment, put an HTTPS reverse proxy in front of the API's loopback port (8787 by default, configurable via `PROFILE_API_HOST_PORT`). Compose stores snapshots in the `profile-data` volume. To disable a source, set `ENABLE_PSNPROFILES=false` or `ENABLE_STEAMHUNTERS=false`.
+On a standalone VM, put an HTTPS reverse proxy in front of the API's loopback port (8787 by default, configurable via `PROFILE_API_HOST_PORT`). Compose stores snapshots in the `profile-data` volume. To disable a source, set `ENABLE_PSNPROFILES=false` or `ENABLE_STEAMHUNTERS=false`.
 
 Run `npm test` with Node.js 24.2 or newer. The test suite also exercises the visible browser against synthetic profiles when run against a local Compose stack.
 

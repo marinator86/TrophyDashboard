@@ -23,7 +23,7 @@ services:
     environment:
       ASSISTED_CDP_HOST: browser-assisted
       ASSISTED_CDP_PORT: '9222'
-      ASSISTED_BROWSER_URL: http://127.0.0.1:15800/
+      ASSISTED_BROWSER_URL: ${ASSISTED_BROWSER_URL:-http://127.0.0.1:15800/}
 
 volumes:
   assisted-browser-data:

@@ -72,5 +72,6 @@ Ein lokales, plattformübergreifendes Trophy- & Achievement-Dashboard im PSNProf
 ## Gehostete Profil-API
 
 - [Konzept](docs/profile-api-concept.md) für einen eigenständigen Webdienst mit PSNProfiles, SteamHunters und sichtbarem Chromium.
-- [Prototyp und Deployment](services/profile-api/README.md) für den eigenständigen Node.js-Dienst mit Chromium.
+- [Standard-Deployment mit GitHub Codespaces](services/profile-api/README.md#default-deployment-in-github-codespaces) für den eigenständigen Node.js-Dienst mit Chromium.
+- [Testzugang bis 20. Dezember 2026](services/profile-api/README.md#current-test-deployment) mit öffentlicher HTTPS-URL und Anleitung für den API-Token.
 - [Import auf Anfrage aus geöffneten Tabs](services/profile-api/README.md#verification-and-on-demand-imports) mit manueller Verifizierung und lokalem oder entferntem Chromium.

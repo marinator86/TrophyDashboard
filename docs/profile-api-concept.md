@@ -1,23 +1,26 @@
 # Hosted profile API for PSNProfiles and SteamHunters
 
-Deploy a JSON API that serves imported public PSNProfiles and SteamHunters data. The service reads open profile tabs in a visible Chromium session over CDP and uses source-specific parsers for known layouts. The first release serves the local TrophyDashboard and authenticated API clients.
+Deploy a JSON API that serves public PSNProfiles and SteamHunters data from a persistent, visible Chromium session over CDP. Profile summaries read open tabs; page routes actively navigate in the same session and use source-specific parsers.
 
-The API is a standalone service with its own HTTPS base URL, deployment and secrets. It runs independently of the local Python server, Playnite and the GitHub Pages export. The dashboard can call it as a client. The [Node.js spike](../services/profile-api/README.md) implements the two profile summary routes and documents its deployment and access status.
+The API is a standalone Go service with its own HTTPS base URL, deployment and secrets. It runs independently of the local Python server, Playnite and the GitHub Pages export. The dashboard can call it as a client. The [profile API README](../services/profile-api/README.md) documents the current deployment and access status.
 
 ## API contract for the dashboard integration
 
-All data routes require a bearer token over HTTPS. The service validates profile IDs and builds source URLs from fixed templates. Steam IDs remain strings throughout so JavaScript can preserve all 64 bits. Recent games, achievement routes and pagination in this section describe a future extension of the profile summary spike.
+All data routes require a bearer token over HTTPS. The profile summary routes validate IDs and build source URLs from fixed templates. Steam IDs remain strings throughout so JavaScript can preserve all 64 bits. The page routes accept only supported PSNProfiles or SteamHunters page URLs.
 
 | Route | Data returned |
 | --- | --- |
-| `GET /v1/psnprofiles/profiles/{onlineId}` | Public display name, trophy level and counts by tier, world rank, country rank and country code where displayed, and up to 10 recent game rows visible on the profile. |
-| `GET /v1/steamhunters/profiles/{steamId64}` | Public display name, achievement and completed-game counts, rank where displayed, and up to 10 recent game rows visible on the profile. |
-| `GET /v1/steamhunters/profiles/{steamId64}/apps/{appId}/achievements` | Public progress for the selected Steam game and one source page of achievements with names, unlock status, unlock time and global rarity where displayed. Return a nullable `nextCursor` for the next page. A cursor can select only a validated page of the same resource. |
+| `GET /v1/psnprofiles/profiles/{onlineId}` | Public display name, trophy level, counts by tier and ranks where displayed. |
+| `GET /v1/steamhunters/profiles/{steamId64}` | Public display name, achievement and completed-game counts, and rank where displayed. |
+| `GET /api/inbox?url=<page>` | Raw `url`, `title`, `text` and `html` from a supported trophy, game, guide or leaderboard page for the dashboard's existing import parser. |
+| `GET /api/trophy?url=<page>` | PSNProfiles or SteamHunters rarity and up to 50 first/latest achievers, including timestamps and profile links. PSNProfiles also includes its game page URL and game stats. |
+| `GET /api/game?url=<psnp-game-page>` | PSNProfiles guide URL and game completion statistics. |
+| `GET /api/leaderboard?mode=de\|world&country=de&points=...&platinum=...&gold=...&silver=...&bronze=...` | Finds the matching country or world placement and up to five leaderboard neighbors above and below. |
 | `GET /healthz` | Liveness. This route makes no upstream requests. |
 
-Each successful data response includes the source URL, an ISO 8601 UTC observation timestamp (`fetchedAt`) and freshness (`fresh` or `stale`). An observed zero is `0`. A field the source hides or omits is `null`, including a whole list if its visibility is unknown. An observed empty list is `[]`. Ranks and rarity are reported as published by the source.
+The profile routes wrap their data with `sourceUrl`, `fetchedAt` and freshness (`fresh` or `stale`). The page routes return `importedUtc` with their result. An observed zero is `0`. A field the source hides or omits is `null`; an observed empty list is `[]`. Ranks and rarity are reported as published by the source.
 
-Game rows include the source's game ID, title, source URL and progress where available. Achievement rows include the source achievement ID, title, `unlocked`, `unlockedAt` and `rarityPct`. Ranks and counts are integers, percentages are numbers from 0 to 100, and timestamps with a known time zone are normalized to UTC.
+Ranks and counts are integers, percentages are numbers from 0 to 100, and timestamps with a known time zone are normalized to UTC.
 
 Example `200` response for a PSNProfiles lookup with illustrative data:
 
@@ -42,19 +45,18 @@ Errors use `{ "error": { "code": "…", "message": "…" } }`. The API returns `
 
 ## Browser and parsing
 
-1. Use a persistent interactive Chromium container on the API host or another LAN machine. The first API request for a configured profile opens its tab if needed. The status page guides the user to the browser viewer to finish any site verification.
-2. Read the rendered tab over CDP only when an authenticated request needs a new snapshot. Reuse a snapshot younger than the configured cache age, which defaults to 60 seconds. The viewer stays open and the user decides when to reload a tab. Each successful import replaces the profile snapshot.
-3. Extract structured page data and recognized labels with source-specific parsers. Return `null` for individual fields that cannot be read. If no statistic can be read, keep the last successful snapshot until it expires.
+1. Use a persistent interactive Chromium container on the API host or another LAN machine. Page routes actively navigate a new tab in that browser profile, so its session cookies apply. The authenticated viewer lets the user complete any site verification.
+2. Read the rendered page over CDP only when an authenticated request needs a new snapshot. Reuse a page snapshot younger than the configured cache age, which defaults to 60 seconds. Successful reads close their temporary tab; a challenge tab stays open for user action and is reused on retry.
+3. Serialize upstream navigation and wait 2.5 seconds between uncached page loads by default. Leaderboard lookup reads pages in a binary search. Extract structured page data with source-specific parsers and return `null` for individual fields that cannot be read.
 
 ## Hosting
 
-- Use GitHub Codespaces as the default trial deployment. Run the API and Chromium in separate Compose containers. Forward only the HTTP API as a public HTTPS port and keep the Chromium viewer private. On a standalone Linux host, use an HTTPS reverse proxy for the API. Set `PROFILE_API_TOKEN` as a server-side secret and persist normalized snapshots in SQLite. [Deployment and access](../services/profile-api/README.md#default-deployment-in-github-codespaces)
-- Cache successful imports by source and profile ID. Retain the last snapshot for six hours or the configured cache age, whichever is longer. Coalesce concurrent imports for the same profile. Delete affected snapshots when an import confirms the profile is private or gone. Evict expired rows and keep raw page content out of storage.
-- Read one profile tab at a time. Test connectivity between the browser host and API host before enabling either source.
+- The current deployment uses one Fly.io container for the Go API, visible Chromium, noVNC and its HTTPS front end. Keep the CDP port private, set `PROFILE_API_TOKEN` as a server-side secret and persist the SQLite database on the attached volume. See [deployment and access](../services/profile-api/README.md#flyio-single-container-deployment).
+- Cache successful profile imports by source and profile ID, and page results by canonical URL. Keep page cache content for up to six hours so temporary source errors can use the last read. Keep browser CDP private and test connectivity between the browser host and API host before enabling either source.
 
 ## Dashboard integration and rollout
 
-1. Open a known public profile from each source and verify the import status and API snapshot. SteamHunters' maintainer describes an API that could supply a structured response. The applicable profile and achievement routes and their access conditions still need confirmation. [SteamHunters maintainer update](https://www.patreon.com/steamhunters/posts/use-steam-to-by-70014543)
-2. Check both adapters against profile fixtures for counts and hidden values. From staging, verify the import and cached API response for each source before enabling it in the pilot.
-3. Add an opt-in refresh action to the local Updates tab. Have `dashboard_server.py` call the hosted API using server-side configuration. For the configured PSN profile, map observed ranks into `ranks.latest` and `ranks.history` through the existing community persistence code. Import the country rank only when the country codes match, and use `fetchedAt` to prevent older snapshots or repeated cache hits from creating misleading history. Profile game progress can be displayed in the refresh result. First and latest achiever snapshots remain available through `/api/inbox` and manual imports. GitHub Pages continues to publish static exports without service credentials.
+1. Verify one known page from each source in the authenticated Chromium session and confirm that the page cache and structured API response contain the expected values.
+2. Check both parsers against representative trophy and leaderboard page content before using automated refreshes.
+3. Add a local refresh client that reads known source URLs from `community_data.json`, calls the hosted API with server-side credentials, and persists the resulting trophy, game and rank data through the existing community persistence code. GitHub Pages continues to publish static exports without service credentials.
 4. Deploy the authenticated pilot. Track cache hits, browser seconds, source blocks and extraction failures using counts and timings. Keep profile IDs, page contents and credentials out of operational logs.

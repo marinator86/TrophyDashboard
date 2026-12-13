@@ -1093,13 +1093,13 @@
       gameUrls: (psnp && psnp.gameUrls) ? psnp.gameUrls : {}
     };
     Object.values(clean.trophies).forEach(s => {
-      if (Array.isArray(s.firstAchievers) && s.firstAchievers.length > 10) {
+      if (Array.isArray(s.firstAchievers) && s.firstAchievers.length > 50) {
         if (!s.firstTotal) s.firstTotal = s.firstAchievers.length;
-        s.firstAchievers = s.firstAchievers.slice(0, 10);
+        s.firstAchievers = s.firstAchievers.slice(0, 50);
       }
-      if (Array.isArray(s.latestAchievers) && s.latestAchievers.length > 10) {
+      if (Array.isArray(s.latestAchievers) && s.latestAchievers.length > 50) {
         if (!s.latestTotal) s.latestTotal = s.latestAchievers.length;
-        s.latestAchievers = s.latestAchievers.slice(0, 10);
+        s.latestAchievers = s.latestAchievers.slice(0, 50);
       }
     });
     return clean;
@@ -3961,8 +3961,8 @@
       firstTotal: firstAchievers.length,
       latestTotal: latestAchievers.length,
       savedRank,
-      firstAchievers: firstAchievers.slice(0, 10),
-      latestAchievers: latestAchievers.slice(0, 10)
+      firstAchievers: firstAchievers.slice(0, 50),
+      latestAchievers: latestAchievers.slice(0, 50)
     };
   }
 
@@ -4066,8 +4066,8 @@
       firstTotal: firstAchievers.length,
       latestTotal: latestAchievers.length,
       savedRank,
-      firstAchievers: firstAchievers.slice(0, 10),
-      latestAchievers: latestAchievers.slice(0, 10)
+      firstAchievers: firstAchievers.slice(0, 50),
+      latestAchievers: latestAchievers.slice(0, 50)
     };
   }
   function computePsnpPlacement(snap, trophy) {

@@ -4,6 +4,7 @@
 !go.mod
 !go.sum
 !main.go
+!page_api.go
 !fly-entrypoint.sh
 !fly-run-api.sh
 !fly-supervisord.conf

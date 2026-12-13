@@ -118,15 +118,19 @@ type cacheEntry struct {
 }
 
 type importer struct {
-	env        map[string]string
-	db         *sql.DB
-	freshFor   time.Duration
-	retainFor  time.Duration
-	activeMu   sync.Mutex
-	active     *activeImport
-	statusMu   sync.Mutex
-	targets    []*assistedTarget
-	configured map[string]*assistedTarget
+	env                map[string]string
+	db                 *sql.DB
+	freshFor           time.Duration
+	retainFor          time.Duration
+	pageDelay          time.Duration
+	pageMu             sync.Mutex
+	lastPageNavigation time.Time
+	pendingPages       map[string]string
+	activeMu           sync.Mutex
+	active             *activeImport
+	statusMu           sync.Mutex
+	targets            []*assistedTarget
+	configured         map[string]*assistedTarget
 }
 
 type activeImport struct {
@@ -169,10 +173,19 @@ func newImporter(env map[string]string) (*importer, error) {
 		_ = db.Close()
 		return nil, err
 	}
+	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS pages (url TEXT PRIMARY KEY, fetched_at INTEGER NOT NULL, expires INTEGER NOT NULL, payload TEXT NOT NULL)`); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	pageDelay := 2500 * time.Millisecond
+	if n, err := strconv.Atoi(env["PAGE_NAVIGATION_DELAY_MS"]); err == nil && n >= 1000 && n <= 30000 {
+		pageDelay = time.Duration(n) * time.Millisecond
+	}
 	i := &importer{
 		env: env, db: db, freshFor: time.Duration(seconds) * time.Second,
-		retainFor:  maxDuration(staleRetention, time.Duration(seconds)*time.Second),
-		configured: make(map[string]*assistedTarget),
+		retainFor: maxDuration(staleRetention, time.Duration(seconds)*time.Second), pageDelay: pageDelay,
+		pendingPages: make(map[string]string),
+		configured:   make(map[string]*assistedTarget),
 	}
 	for _, spec := range []struct{ source, label, key string }{
 		{"psnprofiles", "PSNProfiles", "ASSISTED_PSN_ONLINE_ID"},
@@ -746,6 +759,21 @@ func (i *importer) handler(env map[string]string) http.Handler {
 			writeJSON(w, 200, map[string]string{"status": "ok"})
 			return
 		}
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			if r.Method != http.MethodGet {
+				w.Header().Set("Allow", http.MethodGet)
+				writeFailure(w, 405, "METHOD_NOT_ALLOWED", "Use GET for this API.", 0)
+				return
+			}
+			if !i.authorize(w, r) {
+				return
+			}
+			if i.handleCommunityAPI(w, r) {
+				return
+			}
+			writeFailure(w, 404, "NOT_FOUND", "API route not found.", 0)
+			return
+		}
 		if r.URL.Path == "/" && env["ASSISTED_CDP_HOST"] != "" {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.Header().Set("Cache-Control", "no-store")
@@ -787,9 +815,23 @@ func (i *importer) handler(env map[string]string) http.Handler {
 	})
 }
 
+func (i *importer) authorize(w http.ResponseWriter, r *http.Request) bool {
+	token := i.env["PROFILE_API_TOKEN"]
+	if token == "" {
+		writeFailure(w, 503, "AUTH_UNCONFIGURED", "The service token has not been configured.", 0)
+		return false
+	}
+	if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+token)) != 1 {
+		w.Header().Set("WWW-Authenticate", "Bearer")
+		writeFailure(w, 401, "UNAUTHORIZED", "A valid bearer token is required.", 0)
+		return false
+	}
+	return true
+}
+
 func main() {
 	env := make(map[string]string)
-	for _, key := range []string{"PROFILE_CACHE_SECONDS", "ASSISTED_SYNC_SECONDS", "PROFILE_DB_PATH", "PROFILE_API_TOKEN", "ENABLE_PSNPROFILES", "ENABLE_STEAMHUNTERS", "ASSISTED_CDP_HOST", "ASSISTED_CDP_PORT", "ASSISTED_BROWSER_URL", "ASSISTED_PSN_ONLINE_ID", "ASSISTED_STEAM_ID64"} {
+	for _, key := range []string{"PROFILE_CACHE_SECONDS", "PAGE_NAVIGATION_DELAY_MS", "ASSISTED_SYNC_SECONDS", "PROFILE_DB_PATH", "PROFILE_API_TOKEN", "ENABLE_PSNPROFILES", "ENABLE_STEAMHUNTERS", "ASSISTED_CDP_HOST", "ASSISTED_CDP_PORT", "ASSISTED_BROWSER_URL", "ASSISTED_PSN_ONLINE_ID", "ASSISTED_STEAM_ID64"} {
 		env[key] = os.Getenv(key)
 	}
 	i, err := newImporter(env)

@@ -1,14 +1,34 @@
 # Trophy profile API
 
-This standalone Go service reads PSNProfiles and SteamHunters data from an open, visible Chromium tab over the Chrome DevTools Protocol (CDP). It stores normalized snapshots in SQLite and exposes them through authenticated HTTP routes. The dashboard and Playnite can remain offline.
+This standalone Go service reads PSNProfiles and SteamHunters data through a persistent visible Chromium session over the Chrome DevTools Protocol (CDP). The profile summary routes read already-open tabs; the page routes navigate to a requested page in that same browser profile. It stores snapshots in SQLite and exposes authenticated HTTP routes. The dashboard and Playnite can remain offline.
 
 | GET route | Response |
 | --- | --- |
 | `/healthz` | Liveness. |
 | `/v1/psnprofiles/profiles/{onlineId}` | Display name, trophy level, trophy counts and ranks when present. |
 | `/v1/steamhunters/profiles/{steamId64}` | Display name, achievement count, completed-game count and rank when present. |
+| `/api/inbox?url=<source-page>` | Raw page object (`url`, `title`, `text`, `html`) for the dashboard's existing import parser. |
+| `/api/trophy?url=<trophy-page>` | Parsed PSNProfiles or SteamHunters achievers and rarity data; PSNProfiles includes its game page URL and game stats. Up to 50 first/latest achievers are retained. |
+| `/api/game?url=<psnp-game-page>` | PSNProfiles guide URL and game completion statistics. |
+| `/api/leaderboard?mode=de&country=de&points=...&platinum=...&gold=...&silver=...&bronze=...` | Nearby country or world placement and up to five neighbors on each side. |
 
-Profile routes require `Authorization: Bearer <PROFILE_API_TOKEN>`. A request returns a cached snapshot while it is younger than `PROFILE_CACHE_SECONDS` (60 seconds by default). A cache miss or expired snapshot reads the open tab. If that read fails, a previous snapshot can be served as `stale` for up to six hours. The service does not reload pages to refresh data. Complete any site verification in the browser yourself.
+All data routes require `Authorization: Bearer <PROFILE_API_TOKEN>`. Responses use the lazy SQLite cache (`PROFILE_CACHE_SECONDS`, 60 seconds by default); an expired request navigates the requested URL in the persistent Chromium profile over CDP. Successful page tabs are closed after extraction. If Cloudflare or another site verification appears, the API returns `409 CHALLENGE_REQUIRED` and leaves that tab open so you can complete verification in the browser, then retry. Source navigations are serialized and spaced by 2.5 seconds by default (`PAGE_NAVIGATION_DELAY_MS`, configurable from 1,000 to 30,000 ms). Leaderboard lookup binary-searches the site's pages, so the first uncached request can take several seconds.
+
+Example requests:
+
+```sh
+base=https://trophydashboard-marinator86-profile-api.fly.dev
+. ./.env.fly
+curl -fsS -H "Authorization: Bearer ${PROFILE_API_TOKEN}" --get --data-urlencode \
+  'url=https://psnprofiles.com/trophy/41814-007-first-light/2-icebreaker' "$base/api/trophy"
+curl -fsS -H "Authorization: Bearer ${PROFILE_API_TOKEN}" --get --data-urlencode \
+  'url=https://psnprofiles.com/trophies/41814-007-first-light' "$base/api/game"
+curl -fsS -H "Authorization: Bearer ${PROFILE_API_TOKEN}" \
+  "$base/api/leaderboard?mode=de&country=de&points=15720&platinum=8&gold=45&silver=120&bronze=410"
+unset PROFILE_API_TOKEN BROWSER_ACCESS_USERNAME BROWSER_ACCESS_PASSWORD
+```
+
+`/api/inbox` returns the exact raw page fields consumed by the existing TrophyDashboard import parser. Its first/latest achiever lists now preserve up to 50 rows so the dashboard can calculate saved unlock ranks against the full captured range.
 
 ## Fly.io single-container deployment
 
@@ -52,7 +72,7 @@ The configured one-CPU, 256 MB shared Machine costs **$2.19/month in Ashburn whe
    curl -fsS https://trophydashboard-marinator86-profile-api.fly.dev/healthz
    ```
 
-4. Open the service root and choose **Open Chromium**, or go directly to `https://trophydashboard-marinator86-profile-api.fly.dev/browser/`. Sign in with `BROWSER_ACCESS_USERNAME` and `BROWSER_ACCESS_PASSWORD` from `.env.fly`. Open the requested profile tabs and complete any site verification manually. CDP is not public.
+4. Open the service root and choose **Open Chromium**, or go directly to `https://trophydashboard-marinator86-profile-api.fly.dev/browser/`. Sign in with `BROWSER_ACCESS_USERNAME` and `BROWSER_ACCESS_PASSWORD` from `.env.fly`. Complete any site verification there. Profile summary routes read the open profile tabs; page routes navigate their requested URL in the same session. CDP is not public.
 
 5. Call the profile routes using the token from `.env.fly`:
 
@@ -66,7 +86,7 @@ The configured one-CPU, 256 MB shared Machine costs **$2.19/month in Ashburn whe
    unset PROFILE_API_TOKEN BROWSER_ACCESS_USERNAME BROWSER_ACCESS_PASSWORD
    ```
 
-Set `PROFILE_CACHE_SECONDS` to change the lazy cache age. `ASSISTED_PSN_ONLINE_ID` and `ASSISTED_STEAM_ID64` are optional; they add those configured profiles to the import status page. The first request can open a configured profile tab. If a route returns `409` because a tab is still loading or needs verification, complete the step in Chromium and retry. Leave the tabs open for later cache refreshes.
+Set `PROFILE_CACHE_SECONDS` to change the lazy cache age. `ASSISTED_PSN_ONLINE_ID` and `ASSISTED_STEAM_ID64` are optional; they add those configured profiles to the import status page. Profile summary requests can open a configured profile tab. If a profile route returns `409` because a tab is still loading, retry it. If a page route returns `409 CHALLENGE_REQUIRED`, complete verification in Chromium and retry the same URL; the page route reuses that pending tab.
 
 ## Local API and remote Chromium
 

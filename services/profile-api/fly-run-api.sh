@@ -3,4 +3,4 @@ set -eu
 
 PROFILE_API_TOKEN=$(cat /run/profile-api/token)
 export PROFILE_API_TOKEN
-exec /usr/local/bin/node /app/src/server.js
+exec /usr/local/bin/profile-api

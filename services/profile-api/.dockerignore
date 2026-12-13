@@ -1,11 +1,9 @@
 **
 !Dockerfile
 !Dockerfile.fly
-!package.json
-!src/
-!src/**
-!test/
-!test/**
+!go.mod
+!go.sum
+!main.go
 !fly-entrypoint.sh
 !fly-run-api.sh
 !fly-supervisord.conf

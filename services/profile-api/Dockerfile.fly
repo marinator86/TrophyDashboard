@@ -1,4 +1,12 @@
-FROM node:24-trixie-slim
+FROM golang:1.24-bookworm AS api-build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY main.go ./
+RUN CGO_ENABLED=1 GOOS=linux go build -trimpath -ldflags='-s -w' -o /profile-api .
+
+FROM debian:trixie-slim
+WORKDIR /app
 
 ENV DISPLAY=:99 \
     HOME=/home/node \
@@ -11,6 +19,7 @@ ENV DISPLAY=:99 \
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         apache2-utils \
+        ca-certificates \
         chromium \
         nginx \
         novnc \
@@ -20,15 +29,14 @@ RUN apt-get update \
         x11vnc \
         xvfb \
     && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --create-home --home-dir /home/node node \
     && groupadd --system profileapi \
     && useradd --system --gid profileapi --no-create-home --shell /usr/sbin/nologin profileapi \
     && install -d -o node -g node /data/chromium /run/novnc \
     && install -d -o profileapi -g profileapi /data/profile-api /run/profile-api \
     && install -d /var/log/supervisor
 
-WORKDIR /app
-COPY --chown=node:node package.json ./
-COPY --chown=node:node src ./src
+COPY --from=api-build /profile-api /usr/local/bin/profile-api
 COPY fly-entrypoint.sh /usr/local/bin/fly-entrypoint
 COPY fly-run-api.sh /usr/local/bin/fly-run-api
 COPY fly-supervisord.conf /etc/supervisor/conf.d/profile-api.conf

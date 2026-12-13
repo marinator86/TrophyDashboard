@@ -1,6 +1,6 @@
 # Trophy profile API
 
-This standalone service reads PSNProfiles and SteamHunters data from an open, visible Chromium tab over the Chrome DevTools Protocol (CDP). It stores normalized snapshots in SQLite and exposes them through authenticated HTTP routes. The dashboard and Playnite can remain offline.
+This standalone Go service reads PSNProfiles and SteamHunters data from an open, visible Chromium tab over the Chrome DevTools Protocol (CDP). It stores normalized snapshots in SQLite and exposes them through authenticated HTTP routes. The dashboard and Playnite can remain offline.
 
 | GET route | Response |
 | --- | --- |
@@ -18,7 +18,7 @@ The repository's `.codex/config.toml` registers Fly's remote MCP server for this
 
 Fly.io's current Free plan gives a new account without a card a **one-time $1 usage credit for seven days**. While using that credit, Fly forcibly stops each Machine after five minutes of continuous runtime, even if it is busy. With a card, the personal Free plan includes $5 of usage each month; if usage exceeds that allowance, Fly says the organization moves to Pay As You Go and bills that month's usage at standard rates from the first cent. This service is configured to autostart on requests, but can have cold starts after Fly stops it.
 
-The configured one-CPU, 2 GB shared Machine costs **$13.39/month in Ashburn when running continuously**, plus **$0.15/month for the one-gigabyte volume**, snapshots and bandwidth; Machine prices vary by region. Auto-stop reduces compute charges while idle, while the volume remains billable. Check [Fly's Free plan](https://fly.io/docs/about/free-trial/) and [current pricing](https://fly.io/docs/about/pricing/) before leaving it deployed.
+The configured one-CPU, 256 MB shared Machine costs **$2.19/month in Ashburn when running continuously**, plus **$0.15/month for the one-gigabyte volume**, snapshots and bandwidth; Machine prices vary by region. Auto-stop reduces compute charges while idle, while the volume remains billable. The API is now implemented in Go to reduce its process footprint; Chromium remains the largest memory consumer, so profile pages may still need more memory. Check [Fly's Free plan](https://fly.io/docs/about/free-trial/) and [current pricing](https://fly.io/docs/about/pricing/) before leaving it deployed.
 
 1. Install the Fly CLI and sign in. From this directory, create the app from `fly.toml` without deploying:
 
@@ -80,8 +80,8 @@ ASSISTED_BROWSER_URL=http://raspi.home.arpa:5800/
 
 Keep CDP on a trusted private network. The assisted Chromium Compose overlay is documented in [`compose.assisted.yaml`](compose.assisted.yaml). The deleted Codespaces test URL is no longer active.
 
-Run the API unit tests with Node.js 24.2 or newer:
+Build the API locally with Go 1.24 or newer:
 
 ```sh
-npm test
+go build -o /tmp/profile-api .
 ```

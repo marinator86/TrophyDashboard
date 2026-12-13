@@ -12,7 +12,6 @@ kill_timeout = '1m0s'
   dockerfile = 'Dockerfile.fly'
 
 [env]
-  ASSISTED_BROWSER_URL = 'https://trophydashboard-marinator86-profile-api.fly.dev/browser/'
   ASSISTED_CDP_HOST = '127.0.0.1'
   ASSISTED_CDP_PORT = '9222'
   HOST = '127.0.0.1'

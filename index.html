@@ -5611,7 +5611,7 @@
           <span style="font-size:12px;color:var(--text-dim);font-weight:400">Trophäen, Spielinfos und Ränge direkt abrufen</span>
         </summary>
         <div class="sync-setup-body" style="gap:10px">
-          <span>Der API-Token wird nur in diesem Browser gespeichert. Der Abruf startet erst auf Klick; Seiten werden nacheinander mit dem Chromium-Service aktualisiert.</span>
+          <span>Der API-Token bleibt in diesem Browser. „Chromium öffnen“ nutzt ihn für eine temporäre Sitzung; Seiten werden erst auf Klick nacheinander mit dem Service aktualisiert.</span>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px">
             <label style="display:grid;gap:4px;font-size:12px;color:var(--text-dim)">Fly API URL
               <input id="profileApiBaseInput" type="url" value="${esc(profileApiConfig.base)}" autocomplete="url" placeholder="https://…">
@@ -5625,7 +5625,7 @@
             <button type="button" class="btn-sm" id="profileApiSaveBtn">Zugang speichern</button>
             <button type="button" class="btn-sm-primary" id="profileApiSyncBtn" ${profileApiSyncBusy ? 'disabled' : ''}>Gespeicherte Seiten abrufen</button>
             <button type="button" class="btn-sm" id="profileApiRankBtn" ${profileApiSyncBusy ? 'disabled' : ''}>Länder- und Weltrang abrufen</button>
-            <a class="ext-link" href="${esc(profileApiConfig.base + '/browser/')}" target="_blank" rel="noopener">Chromium öffnen ↗</a>
+            <button type="button" class="btn-sm" id="profileApiOpenBrowserBtn" ${profileApiConfig.token ? '' : 'disabled'}>Chromium öffnen ↗</button>
           </div>
           <span id="profileApiStatus" style="font-size:12px;color:${profileApiStatusError ? '#fca5a5' : 'var(--text-dim)'}">${esc(profileApiStatusMessage || 'Cache: 1 Minute · Abstand zwischen Seitenaufrufen: 2,5 Sekunden.')}</span>
         </div>
@@ -5674,6 +5674,31 @@
         } catch (err) {
           setProfileApiStatus(err && err.message ? err.message : 'Bitte Fly API URL und Token prüfen.', true);
         }
+      });
+    }
+    const profileApiOpenBrowserBtn = document.getElementById('profileApiOpenBrowserBtn');
+    if (profileApiOpenBrowserBtn) {
+      profileApiOpenBrowserBtn.addEventListener('click', () => {
+        const config = loadProfileApiConfig();
+        if (!config.token) {
+          setProfileApiStatus('Bitte zuerst den Fly API-Zugang speichern.', true);
+          return;
+        }
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = config.base + '/browser/session';
+        form.target = '_blank';
+        form.setAttribute('rel', 'noopener noreferrer');
+        form.style.display = 'none';
+        const tokenField = document.createElement('input');
+        tokenField.type = 'hidden';
+        tokenField.name = 'token';
+        tokenField.value = config.token;
+        form.appendChild(tokenField);
+        document.body.appendChild(form);
+        form.submit();
+        form.remove();
+        setProfileApiStatus('Temporäre Chromium-Sitzung wird geöffnet (30 Minuten).');
       });
     }
     const profileApiSyncBtn = document.getElementById('profileApiSyncBtn');

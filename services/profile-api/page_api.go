@@ -18,8 +18,6 @@ import (
 	"github.com/gorilla/websocket"
 )
 
-const pageCacheRetention = 6 * time.Hour
-
 type pageLink struct {
 	Text string `json:"text"`
 	URL  string `json:"url"`
@@ -243,8 +241,8 @@ func (i *importer) readPage(targetURL string) (*scrapedPage, *lookupError) {
 	defer i.pageMu.Unlock()
 	now := time.Now()
 	var payload string
-	var fetchedMS, expiresMS int64
-	err := i.db.QueryRow(`SELECT fetched_at, expires, payload FROM pages WHERE url = ?`, targetURL).Scan(&fetchedMS, &expiresMS, &payload)
+	var fetchedMS int64
+	err := i.db.QueryRow(`SELECT fetched_at, payload FROM pages WHERE url = ?`, targetURL).Scan(&fetchedMS, &payload)
 	var cached scrapedPage
 	found := err == nil && json.Unmarshal([]byte(payload), &cached) == nil
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -258,8 +256,8 @@ func (i *importer) readPage(targetURL string) (*scrapedPage, *lookupError) {
 	}
 	page, lookupErr := i.navigatePage(targetURL)
 	if lookupErr != nil {
-		if found && expiresMS > time.Now().UnixMilli() && lookupErr.Status >= 500 {
-			return &cached, nil
+		if found {
+			_, _ = i.db.Exec(`DELETE FROM pages WHERE url = ?`, targetURL)
 		}
 		return nil, lookupErr
 	}
@@ -268,8 +266,7 @@ func (i *importer) readPage(targetURL string) (*scrapedPage, *lookupError) {
 	if marshalErr != nil {
 		return nil, fail(503, "SOURCE_UNAVAILABLE", "The source page could not be read.")
 	}
-	retainFor := maxDuration(pageCacheRetention, i.freshFor)
-	_, err = i.db.Exec(`INSERT OR REPLACE INTO pages(url, fetched_at, expires, payload) VALUES(?, ?, ?, ?)`, targetURL, page.FetchedAt.UnixMilli(), page.FetchedAt.Add(retainFor).UnixMilli(), string(encoded))
+	_, err = i.db.Exec(`INSERT OR REPLACE INTO pages(url, fetched_at, expires, payload) VALUES(?, ?, ?, ?)`, targetURL, page.FetchedAt.UnixMilli(), page.FetchedAt.Add(i.freshFor).UnixMilli(), string(encoded))
 	if err != nil {
 		return nil, fail(503, "SOURCE_UNAVAILABLE", "The source page could not be read.")
 	}

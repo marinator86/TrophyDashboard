@@ -46,13 +46,13 @@ Errors use `{ "error": { "code": "…", "message": "…" } }`. The API returns `
 ## Browser and parsing
 
 1. Use a persistent interactive Chromium container on the API host or another LAN machine. Page routes actively navigate a new tab in that browser profile, so its session cookies apply. The authenticated viewer lets the user complete any site verification.
-2. Read the rendered page over CDP only when an authenticated request needs a new snapshot. Reuse a page snapshot younger than the configured cache age, which defaults to 60 seconds. Successful reads close their temporary tab; a challenge tab stays open for user action and is reused on retry.
+2. Read the rendered page over CDP only when an authenticated request needs a new snapshot. Reuse a page snapshot younger than the configured cache age, which defaults to 60 seconds. If refreshing an expired page fails, return the source error and discard that expired snapshot instead of presenting stale content as current. Successful reads close their temporary tab; a challenge tab stays open for user action and is reused on retry.
 3. Serialize upstream navigation and wait 2.5 seconds between uncached page loads by default. Leaderboard lookup reads pages in a binary search. Extract structured page data with source-specific parsers and return `null` for individual fields that cannot be read.
 
 ## Hosting
 
 - The current deployment uses one Fly.io container for the Go API, visible Chromium, noVNC and its HTTPS front end. Keep the CDP port private, set `PROFILE_API_TOKEN` as a server-side secret and persist the SQLite database on the attached volume. See [deployment and access](../services/profile-api/README.md#flyio-single-container-deployment).
-- Cache successful profile imports by source and profile ID, and page results by canonical URL. Keep page cache content for up to six hours so temporary source errors can use the last read. Keep browser CDP private and test connectivity between the browser host and API host before enabling either source.
+- Cache successful profile imports by source and profile ID, and page results by canonical URL. Reuse page results only during the configured fresh-cache window; return source errors when an expired page cannot be refreshed. Keep browser CDP private and test connectivity between the browser host and API host before enabling either source.
 
 ## Dashboard integration and rollout
 

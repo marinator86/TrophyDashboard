@@ -331,17 +331,22 @@ func (i *importer) navigatePage(targetURL string) (*scrapedPage, *lookupError) {
 		return nil, fail(503, "SOURCE_UNAVAILABLE", "The source page could not be opened.")
 	}
 	deadline := time.Now().Add(35 * time.Second)
+	stableText := ""
+	stableSince := time.Time{}
 	for time.Now().Before(deadline) {
 		var evaluation struct {
 			Result struct {
-				Value scrapedPage `json:"value"`
+				Value struct {
+					scrapedPage
+					ReadyState string `json:"readyState"`
+				} `json:"value"`
 			} `json:"result"`
 			Exception json.RawMessage `json:"exceptionDetails"`
 		}
-		expression := `(() => { const body=document.body; const links=[...document.querySelectorAll("a[href]")].slice(0,2500).map(a=>({text:(a.innerText||a.textContent||"").replace(/\s+/g," ").trim(),url:a.href})).filter(a=>/psnprofiles\.com\/(?:troph(?:y|ies)|guide|leaderboard)|steamhunters\.com\//i.test(a.url)); return {url:location.href,title:document.title||"",text:body?(body.innerText||""):"",html:body?(body.innerHTML||""):"",links}; })()`
+		expression := `(() => { const body=document.body; const links=[...document.querySelectorAll("a[href]")].slice(0,2500).map(a=>({text:(a.innerText||a.textContent||"").replace(/\s+/g," ").trim(),url:a.href})).filter(a=>/psnprofiles\.com\/|steamhunters\.com\//i.test(a.url)); return {url:location.href,title:document.title||"",readyState:document.readyState,text:body?(body.innerText||""):"",html:body?(body.innerHTML||""):"",links}; })()`
 		err := c.command("Runtime.evaluate", map[string]any{"expression": expression, "returnByValue": true, "awaitPromise": true}, &evaluation)
 		if err == nil && len(evaluation.Exception) == 0 {
-			page := evaluation.Result.Value
+			page := evaluation.Result.Value.scrapedPage
 			if page.URL != "" {
 				u, parseErr := url.Parse(page.URL)
 				want, _ := url.Parse(targetURL)
@@ -351,18 +356,45 @@ func (i *importer) navigatePage(targetURL string) (*scrapedPage, *lookupError) {
 				if isVerificationPage(page.Title, page.Text) {
 					return nil, fail(409, "CHALLENGE_REQUIRED", "Complete the site verification in the visible Chromium tab, then retry the request.")
 				}
-				if page.FetchedAt.IsZero() && page.Text != "" && len(page.Text) > 40 {
-					if closeErr := closeBrowserTarget(endpoint, versionPath, targetID); closeErr != nil {
-						return nil, fail(503, "ASSISTED_BROWSER_UNAVAILABLE", "The source was read, but its browser tab could not be closed.")
+				if evaluation.Result.Value.ReadyState == "complete" && pageContentReady(page, targetURL) {
+					if page.Text != stableText {
+						stableText = page.Text
+						stableSince = time.Now()
+					} else if !stableSince.IsZero() && time.Since(stableSince) >= 2*time.Second {
+						if closeErr := closeBrowserTarget(endpoint, versionPath, targetID); closeErr != nil {
+							return nil, fail(503, "ASSISTED_BROWSER_UNAVAILABLE", "The source was read, but its browser tab could not be closed.")
+						}
+						delete(i.pendingPages, targetURL)
+						return &page, nil
 					}
-					delete(i.pendingPages, targetURL)
-					return &page, nil
+				} else {
+					stableText = ""
+					stableSince = time.Time{}
 				}
 			}
 		}
 		time.Sleep(300 * time.Millisecond)
 	}
 	return nil, fail(504, "SOURCE_TIMEOUT", "The source page did not finish loading. Inspect the visible Chromium tab and retry.")
+}
+
+func pageContentReady(page scrapedPage, targetURL string) bool {
+	if len(page.Text) < 200 {
+		return false
+	}
+	u, err := url.Parse(targetURL)
+	if err != nil {
+		return false
+	}
+	text := strings.ToUpper(page.Text)
+	switch {
+	case psnpTrophyURL.MatchString(u.Path):
+		return strings.Contains(text, "ACHIEVERS")
+	case psnpGameURL.MatchString(u.Path):
+		return strings.Contains(text, "GAME OWNERS")
+	default:
+		return true
+	}
 }
 
 func browserTargetExists(endpoint, targetID string) bool {
@@ -547,6 +579,8 @@ func parsePSNEntries(block string, links []pageLink) []achiever {
 			continue
 		}
 		name := strings.TrimSpace(lines[idx-1])
+		name = regexp.MustCompile(`^\d{1,4}\s+`).ReplaceAllString(name, "")
+		name = strings.TrimSpace(name)
 		if name == "" || regexp.MustCompile(`^\d{1,4}$`).MatchString(name) || strings.Contains(strings.ToLower(name), "achiever") {
 			continue
 		}
@@ -755,51 +789,42 @@ func extractGameInfo(text string) gameMetrics {
 }
 
 func integerNearLabel(text string, label *regexp.Regexp) *int64 {
-	indices := label.FindStringIndex(text)
-	if indices == nil {
-		return nil
-	}
-	lineStart := strings.LastIndex(text[:indices[0]], "\n") + 1
-	lineEnd := len(text)
-	if next := strings.Index(text[indices[1]:], "\n"); next >= 0 {
-		lineEnd = indices[1] + next
-	}
-	line := text[lineStart:lineEnd]
-	lineMatch := label.FindStringIndex(line)
-	if lineMatch != nil {
-		if value := firstIntegerMatch(line[:lineMatch[0]], regexp.MustCompile(`([\d,]+)\s*$`)); value != nil {
-			return value
-		}
-		if value := firstIntegerMatch(line[lineMatch[1]:], regexp.MustCompile(`^\s*[:\-]?\s*([\d,]+)`)); value != nil {
-			return value
-		}
-	}
-	if value := firstIntegerMatch(text[maxInt(0, indices[0]-60):indices[0]], regexp.MustCompile(`([\d,]+)\s*$`)); value != nil {
-		return value
-	}
-	return firstIntegerMatch(text[indices[1]:minInt(len(text), indices[1]+60)], regexp.MustCompile(`^\s*[:\-]?\s*([\d,]+)`))
+	line := metricLineNearLabel(text, label)
+	return firstIntegerMatch(line, regexp.MustCompile(`([\d,]+)`))
 }
 
 func firstDecimalNear(text string, label *regexp.Regexp) *float64 {
-	indices := label.FindStringIndex(text)
-	if indices == nil {
-		return nil
-	}
-	start, end := maxInt(0, indices[0]-30), minInt(len(text), indices[1]+70)
-	window := text[start:end]
-	percentages := regexp.MustCompile(`([\d,]+(?:\.\d+)?)\s*%`).FindAllStringSubmatchIndex(window, -1)
-	labelStart, labelEnd := indices[0]-start, indices[1]-start
-	for _, match := range percentages {
-		value := parseDecimal(window[match[2]:match[3]])
-		if value == nil {
-			continue
-		}
-		if regexp.MustCompile(`100\s*%`).MatchString(label.String()) && *value == 100 && match[0] >= labelStart-3 && match[0] < labelEnd {
-			continue
-		}
-		return value
+	line := metricLineNearLabel(text, label)
+	if match := regexp.MustCompile(`([\d]+(?:\.\d+)?)\s*%`).FindStringSubmatch(line); len(match) == 2 {
+		return parseDecimal(match[1])
 	}
 	return nil
+}
+
+func metricLineNearLabel(text string, label *regexp.Regexp) string {
+	lines := cleanLines(text)
+	for index, line := range lines {
+		match := label.FindStringIndex(line)
+		if match == nil {
+			continue
+		}
+		prefix := strings.TrimSpace(line[:match[0]])
+		if regexp.MustCompile(`\d`).MatchString(prefix) {
+			return prefix
+		}
+		if index > 0 && regexp.MustCompile(`\d`).MatchString(lines[index-1]) {
+			return lines[index-1]
+		}
+		suffix := strings.TrimSpace(line[match[1]:])
+		if regexp.MustCompile(`\d`).MatchString(suffix) {
+			return suffix
+		}
+		if index+1 < len(lines) && regexp.MustCompile(`\d`).MatchString(lines[index+1]) {
+			return lines[index+1]
+		}
+		return ""
+	}
+	return ""
 }
 
 func maxInt(a, b int) int {

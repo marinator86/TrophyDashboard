@@ -487,7 +487,7 @@ func parseTrophyPage(page *scrapedPage) (map[string]any, *lookupError) {
 	if m := regexp.MustCompile(`(?i)([\d,]+)\s*Game Owners`).FindStringSubmatch(clean); len(m) == 2 {
 		gameOwners = parseCommaInt(m[1])
 	} else if !psnp {
-		gameOwners = integerNearLabel(clean, regexp.MustCompile(`(?i)Players\s*&\s*Owners`))
+		gameOwners = firstIntegerMatch(clean, regexp.MustCompile(`(?i)([\d,]+)\s*Players\s*&\s*Owners\b`))
 	}
 	var gameURL string
 	if psnp {

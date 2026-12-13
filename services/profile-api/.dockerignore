@@ -1,7 +1,12 @@
 **
 !Dockerfile
+!Dockerfile.fly
 !package.json
 !src/
 !src/**
 !test/
 !test/**
+!fly-entrypoint.sh
+!fly-run-api.sh
+!fly-supervisord.conf
+!fly-nginx.conf

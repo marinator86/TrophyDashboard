@@ -15,7 +15,7 @@ All data routes require a bearer token over HTTPS. The service validates profile
 | `GET /v1/steamhunters/profiles/{steamId64}/apps/{appId}/achievements` | Public progress for the selected Steam game and one source page of achievements with names, unlock status, unlock time and global rarity where displayed. Return a nullable `nextCursor` for the next page. A cursor can select only a validated page of the same resource. |
 | `GET /healthz` | Liveness. This route makes no upstream requests. |
 
-Each successful data response includes the source URL, an ISO 8601 UTC observation timestamp (`fetchedAt`) and freshness (`fresh`). An observed zero is `0`. A field the source hides or omits is `null`, including a whole list if its visibility is unknown. An observed empty list is `[]`. Ranks and rarity are reported as published by the source.
+Each successful data response includes the source URL, an ISO 8601 UTC observation timestamp (`fetchedAt`) and freshness (`fresh` or `stale`). An observed zero is `0`. A field the source hides or omits is `null`, including a whole list if its visibility is unknown. An observed empty list is `[]`. Ranks and rarity are reported as published by the source.
 
 Game rows include the source's game ID, title, source URL and progress where available. Achievement rows include the source achievement ID, title, `unlocked`, `unlockedAt` and `rarityPct`. Ranks and counts are integers, percentages are numbers from 0 to 100, and timestamps with a known time zone are normalized to UTC.
 
@@ -38,18 +38,18 @@ Example `200` response for a PSNProfiles lookup with illustrative data:
 }
 ```
 
-Errors use `{ "error": { "code": "…", "message": "…" } }`. Profile requests return `503 PROFILE_NOT_IMPORTED` when no current snapshot exists. A manual import reports `403 PROFILE_PRIVATE` or `404 NOT_FOUND` when visible page content confirms the condition, and `409` when the profile tab is missing or still needs attention.
+Errors use `{ "error": { "code": "…", "message": "…" } }`. The API returns `403 PROFILE_PRIVATE` or `404 NOT_FOUND` when visible page content confirms the condition. If no cached snapshot is available, a missing or unready profile tab returns `409`.
 
 ## Browser and parsing
 
-1. Use a persistent interactive Chromium container on the API host or another LAN machine. The importer opens configured profile tabs when it first connects. The status page guides the user to the browser viewer to finish any site verification.
-2. Read the rendered profile tabs at regular intervals using CDP. The viewer stays open and the user decides when to reload a tab. Each successful import replaces the profile snapshot. Profile API reads use that snapshot.
+1. Use a persistent interactive Chromium container on the API host or another LAN machine. The first API request for a configured profile opens its tab if needed. The status page guides the user to the browser viewer to finish any site verification.
+2. Read the rendered tab over CDP only when an authenticated request needs a new snapshot. Reuse a snapshot younger than the configured cache age, which defaults to 60 seconds. The viewer stays open and the user decides when to reload a tab. Each successful import replaces the profile snapshot.
 3. Extract structured page data and recognized labels with source-specific parsers. Return `null` for individual fields that cannot be read. If no statistic can be read, keep the last successful snapshot until it expires.
 
 ## Hosting
 
 - Deploy the API and Chromium in separate containers on a Linux host. Run both as unprivileged users, use a reverse proxy for HTTPS, and persist normalized snapshots in SQLite. Set `PROFILE_API_TOKEN` as a server-side environment secret. Publish only the HTTP service through the reverse proxy.
-- Cache successful imports by source and profile ID for six hours. Coalesce concurrent imports for the same profile. Delete affected snapshots when an import confirms the profile is private or gone. Evict expired rows and keep raw page content out of storage.
+- Cache successful imports by source and profile ID. Retain the last snapshot for six hours or the configured cache age, whichever is longer. Coalesce concurrent imports for the same profile. Delete affected snapshots when an import confirms the profile is private or gone. Evict expired rows and keep raw page content out of storage.
 - Read one profile tab at a time. Test connectivity between the browser host and API host before enabling either source.
 
 ## Dashboard integration and rollout

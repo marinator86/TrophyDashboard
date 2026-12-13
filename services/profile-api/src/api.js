@@ -45,14 +45,14 @@ function isAuthorized(request, secret) {
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
-export async function handleRequest(request, env, { lookup, importProfile }) {
+export async function handleRequest(request, env, { lookup }) {
   const url = new URL(request.url);
   if (request.method !== 'GET') {
     return failure(405, 'METHOD_NOT_ALLOWED', 'Use GET for this API.', { allow: 'GET' });
   }
   if (url.pathname === '/healthz') return json({ status: 'ok' });
 
-  const match = /^\/v1\/(psnprofiles|steamhunters)\/profiles\/([^/]+)(\/open-tab)?$/.exec(url.pathname);
+  const match = /^\/v1\/(psnprofiles|steamhunters)\/profiles\/([^/]+)(?:\/open-tab)?$/.exec(url.pathname);
   if (!match) return failure(404, 'NOT_FOUND', 'API route not found.');
   if (!env.PROFILE_API_TOKEN) {
     return failure(503, 'AUTH_UNCONFIGURED', 'The service token has not been configured.');
@@ -63,14 +63,14 @@ export async function handleRequest(request, env, { lookup, importProfile }) {
     });
   }
 
-  const [, source, id, openTab] = match;
+  const [, source, id] = match;
   if (url.search) {
     return failure(400, 'INVALID_PROFILE', 'Supply a valid profile ID without query parameters.');
   }
 
   try {
     const profile = resolveProfile(env, source, id);
-    const result = openTab ? await importProfile(profile) : lookup(profile);
+    const result = await lookup(profile);
     if (result.error) {
       const { status, code, message, retryAfter } = result.error;
       return failure(status, code, message, retryAfter ? { 'retry-after': String(retryAfter) } : {});

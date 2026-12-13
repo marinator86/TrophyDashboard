@@ -1,11 +1,9 @@
 import { createServer } from 'node:http';
 import { handleRequest } from './api.js';
 import { assistedPage } from './assisted-page.js';
-import { createAssistedSync } from './assisted-sync.js';
 import { createLookups } from './lookups.js';
 
 export function createProfileServer(env, lookups = createLookups(env)) {
-  const sync = createAssistedSync(env, lookups.importProfile);
   const server = createServer(async (incoming, outgoing) => {
     try {
       const request = {
@@ -13,8 +11,8 @@ export function createProfileServer(env, lookups = createLookups(env)) {
         method: incoming.method,
         headers: new Headers(incoming.headers),
       };
-      const response = sync && request.method === 'GET' && new URL(request.url).pathname === '/'
-        ? assistedPage(sync.status(), env.ASSISTED_BROWSER_URL)
+      const response = env.ASSISTED_CDP_HOST && request.method === 'GET' && new URL(request.url).pathname === '/'
+        ? assistedPage(lookups.status(), env.ASSISTED_BROWSER_URL)
         : await handleRequest(request, env, lookups);
       const body = Buffer.from(await response.arrayBuffer());
       outgoing.writeHead(response.status, Object.fromEntries(response.headers));
@@ -24,11 +22,7 @@ export function createProfileServer(env, lookups = createLookups(env)) {
       outgoing.end(JSON.stringify({ error: { code: 'INTERNAL_ERROR', message: 'The service could not process the request.' } }));
     }
   });
-  server.once('listening', () => sync?.start());
-  server.once('close', () => {
-    if (sync) void sync.stop().finally(() => lookups.close());
-    else lookups.close();
-  });
+  server.once('close', () => lookups.close());
   return server;
 }
 

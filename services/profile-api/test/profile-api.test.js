@@ -45,7 +45,7 @@ test('the two profile routes build fixed source URLs and return normalized JSON'
 
 test('auth, source flags and input validation precede browser access', async () => {
   const unexpected = () => assert.fail('Unexpected lookup or import');
-  const lookups = { lookup: unexpected, importProfile: unexpected };
+  const lookups = { lookup: unexpected };
   const base = 'https://api.example.test';
   const path = '/v1/psnprofiles/profiles/ExamplePlayer';
   assert.equal((await handleRequest(new Request(`${base}/healthz`), {}, lookups)).status, 200);
@@ -90,49 +90,81 @@ test('imports share an in-flight tab read and cache the snapshot', async () => {
     return promise;
   });
   try {
-    const first = lookups.importProfile(psn);
-    const duplicate = lookups.importProfile(psn);
-    const busy = await lookups.importProfile(steam);
+    const first = lookups.lookup(psn);
+    const duplicate = lookups.lookup(psn);
+    const busy = await lookups.lookup(steam);
     assert.equal(busy.error.code, 'LOOKUP_BUSY');
     resolve({ displayName: 'ExamplePlayer', stats: [{ label: 'Gold', value: '12' }] });
     const snapshot = await first;
     assert.equal(snapshot.data.trophyCounts.gold, 12);
     assert.deepEqual(await duplicate, snapshot);
-    assert.deepEqual(lookups.lookup(psn), snapshot);
+    assert.deepEqual(await lookups.lookup(psn), snapshot);
     assert.equal(browserCalls, 1);
   } finally {
-    lookups.close();
+    await lookups.close();
   }
 });
 
-test('profile GETs only read snapshots and open-tab requests import from the visible browser', async () => {
+test('the first request and the first request after 60 seconds import from the open tab', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-13T10:00:00Z') });
   const settings = { ...env, PROFILE_DB_PATH: ':memory:', ASSISTED_CDP_HOST: 'test-browser' };
   let browserCalls = 0;
   const lookups = createLookups(settings, async (host, profile) => {
     assert.equal(host, 'test-browser');
     assert.equal(profile.sourceUrl, psn.sourceUrl);
     browserCalls += 1;
-    if (browserCalls === 3) throw new LookupError(403, 'PROFILE_PRIVATE', 'The source reports a private profile.');
     return { displayName: 'ExamplePlayer', stats: [{ label: 'Level', value: String(220 + browserCalls) }] };
   });
   try {
     const url = 'http://localhost/v1/psnprofiles/profiles/ExamplePlayer';
     const get = path => handleRequest(new Request(url + path, { headers }), settings, lookups);
-    const missing = await get('');
-    assert.equal(missing.status, 503);
-    assert.equal((await missing.json()).error.code, 'PROFILE_NOT_IMPORTED');
     assert.equal(browserCalls, 0);
-    for (const level of [221, 222]) {
-      const imported = await get('/open-tab');
-      assert.equal(imported.status, 200);
-      assert.equal((await imported.json()).data.trophyLevel, level);
-      assert.equal((await (await get('')).json()).data.trophyLevel, level);
-    }
+    const first = await get('');
+    assert.equal(first.status, 200);
+    const snapshot = await first.json();
+    assert.equal(snapshot.data.trophyLevel, 221);
+    t.mock.timers.tick(59_999);
+    assert.deepEqual(await (await get('')).json(), snapshot);
+    assert.deepEqual(await (await get('/open-tab')).json(), snapshot);
+    assert.equal(browserCalls, 1);
+    t.mock.timers.tick(1);
+    assert.equal(browserCalls, 1);
+    const refreshed = await (await get('')).json();
+    assert.equal(refreshed.data.trophyLevel, 222);
+    assert.equal(refreshed.fetchedAt, '2026-12-13T10:01:00.000Z');
     assert.equal(browserCalls, 2);
-    assert.equal((await get('/open-tab')).status, 403);
-    assert.equal((await get('')).status, 503);
   } finally {
-    lookups.close();
+    await lookups.close();
+  }
+});
+
+test('a failed refresh can return a cached snapshot until it expires or the profile becomes private', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-13T10:00:00Z') });
+  let error;
+  const lookups = createLookups({
+    PROFILE_DB_PATH: ':memory:', ASSISTED_CDP_HOST: 'test-browser', PROFILE_CACHE_SECONDS: '10',
+  }, async () => {
+    if (error) throw error;
+    return { displayName: 'ExamplePlayer', stats: [{ label: 'Level', value: '221' }] };
+  });
+  try {
+    const snapshot = await lookups.lookup(psn);
+    error = new LookupError(409, 'PROFILE_TAB_REQUIRED', 'The tab is closed.');
+    t.mock.timers.tick(9_999);
+    assert.deepEqual(await lookups.lookup(psn), snapshot);
+    t.mock.timers.tick(1);
+    assert.deepEqual(await lookups.lookup(psn), { ...snapshot, freshness: 'stale' });
+    t.mock.timers.tick(6 * 60 * 60 * 1000);
+    assert.equal((await lookups.lookup(psn)).error.code, 'PROFILE_TAB_REQUIRED');
+    error = undefined;
+    await lookups.lookup(psn);
+    t.mock.timers.tick(10_000);
+    error = new LookupError(403, 'PROFILE_PRIVATE', 'The profile is private.');
+    assert.equal((await lookups.lookup(psn)).error.code, 'PROFILE_PRIVATE');
+    error = new LookupError(409, 'PROFILE_TAB_REQUIRED', 'The tab is closed.');
+    assert.equal((await lookups.lookup(psn)).error.code, 'PROFILE_TAB_REQUIRED');
+  } finally {
+    await lookups.close();
   }
 });
 
@@ -190,6 +222,9 @@ test('visible Chromium imports both rendered profiles over CDP without reloading
     }
     assert.match(cookie ?? '', /fixture_session=active/);
   } finally {
-    await new Promise(resolve => upstream.close(resolve));
+    await new Promise(resolve => {
+      upstream.close(resolve);
+      upstream.closeAllConnections();
+    });
   }
 });

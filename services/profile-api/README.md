@@ -8,11 +8,11 @@ This standalone Node.js service imports profile stats from a visible Chromium se
 | `/v1/psnprofiles/profiles/{onlineId}` | Last imported display name, trophy level, trophy counts and ranks when present. |
 | `/v1/steamhunters/profiles/{steamId64}` | Last imported display name, achievement count, completed-game count and rank when present. |
 
-Profile routes require `Authorization: Bearer <PROFILE_API_TOKEN>`. A snapshot expires six hours after its last import. If no current snapshot exists, the API responds with `503 PROFILE_NOT_IMPORTED`.
+Profile routes require `Authorization: Bearer <PROFILE_API_TOKEN>`. A request returns the snapshot while it is younger than `PROFILE_CACHE_SECONDS` (60 seconds by default). A request with an older or missing snapshot reads the open tab. If that read fails, a previous snapshot can be served as `stale` for up to six hours after its import. The retention window grows to match the configured cache age if it exceeds six hours.
 
 ## Start the service
 
-Set `PROFILE_API_TOKEN` and at least one of `ASSISTED_PSN_ONLINE_ID` or `ASSISTED_STEAM_ID64` in the environment or an ignored `.env` file in this directory. `ASSISTED_SYNC_SECONDS` defaults to 60.
+Set `PROFILE_API_TOKEN` in the environment or an ignored `.env` file in this directory. Set `ASSISTED_PSN_ONLINE_ID` or `ASSISTED_STEAM_ID64` for profiles the service should open on their first request. Set `PROFILE_CACHE_SECONDS` to change the cache age. Existing `ASSISTED_SYNC_SECONDS` settings still work as a fallback for the cache age.
 
 ### Local Chromium
 
@@ -38,11 +38,11 @@ The remote browser needs Chromium remote debugging, a persistent profile and an 
 docker compose up -d --build
 ```
 
-## Verification and periodic imports
+## Verification and on-demand imports
 
-Open the [local import status page](http://127.0.0.1:8787/) and select **Open Chromium**. When the importer first connects, it opens any configured profile whose tab is missing. Complete any site verification in the browser viewer and leave the profile tabs open. The importer reads the loaded tabs at the configured interval without reloading them. Refresh a tab in Chromium when you want the latest source data. The status page shows the time of the last successful import.
+Open the [local import status page](http://127.0.0.1:8787/) and select **Open Chromium**. The first request for a configured profile opens its tab if needed. If the API returns `409`, open the profile or complete its site verification in Chromium, then retry the request. Leave the tabs open. Refresh a tab in Chromium when you want the latest source data. The service reads the tab only on an API cache miss or after the cache age has elapsed. The status page shows the time of the last successful import.
 
-For a one-off import, open the target profile in Chromium and append `/open-tab` to its authenticated API route. The route reads that tab and updates the same snapshot as the periodic import.
+The `/open-tab` suffix remains an alias with the same cache behavior.
 
 ## Hosting and tests
 

@@ -19,7 +19,7 @@ main{max-width:680px;margin:48px auto;padding:0 20px}h1{font-size:2rem;margin:0 
 ul{list-style:none;padding:0;display:grid;gap:12px}li{background:white;border:1px solid #d5dfe9;border-radius:10px;padding:18px 22px}
 h2{margin:0 0 6px;font-size:1.15rem}p{margin:8px 0}.button{display:inline-block;background:#174878;color:white;text-decoration:none;padding:9px 16px;border-radius:6px;margin:8px 0}
 </style></head><body><main><h1>Profile imports</h1>
-<p>Complete any verification in Chromium and leave the profile tabs open. This service reads the open pages every ${seconds} seconds.</p>
+<p>Complete any verification in Chromium and leave the profile tabs open. An API request reads the tab when the cached snapshot is missing or at least ${seconds} seconds old.</p>
 ${link}
 ${profiles ? `<ul>${profiles}</ul>` : '<p>Set ASSISTED_PSN_ONLINE_ID or ASSISTED_STEAM_ID64 in .env to start importing.</p>'}
 </main></body></html>`, {

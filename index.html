@@ -5174,6 +5174,7 @@
   let profileApiPanelOpen = false;
   let profileApiStatusMessage = '';
   let profileApiStatusError = false;
+  let profileApiFailureDetails = [];
   let profileApiScheduleBase = '';
   let profileApiScheduleCheckedAt = 0;
   let profileApiScheduleRequest = null;
@@ -5305,6 +5306,7 @@
       return;
     }
     profileApiSyncBusy = true;
+    profileApiFailureDetails = [];
     const trophyPages = profileApiSourceURLs();
     const initialStore = loadPsnpStore();
     let total = trophyPages.length + Object.keys(initialStore.gameUrls || {}).length;
@@ -5321,9 +5323,13 @@
         setProfileApiStatus(`Trophäenseiten ${completed + 1}/${total} …`);
         try {
           const item = await profileApiGet('/api/inbox?' + new URLSearchParams({ url: page.url }));
-          if (!processInboxItem(item, { quiet: true })) failed++;
+          if (!processInboxItem(item, { quiet: true })) {
+            failed++;
+            profileApiFailureDetails.push({ url: page.url, reason: 'Seite geladen, aber Trophäendaten nicht erkannt oder keinem Eintrag zugeordnet.' });
+          }
         } catch (err) {
           failed++;
+          profileApiFailureDetails.push({ url: page.url, reason: err && err.message ? err.message : String(err) });
           if (failed === 1) setProfileApiStatus(err && err.message ? err.message : String(err), true);
           if (err && err.code === 'CHALLENGE_REQUIRED') {
             challengeRequired = true;
@@ -5343,6 +5349,7 @@
           latestStore.gameInfo[gameId] = info;
         } catch (err) {
           failed++;
+          profileApiFailureDetails.push({ url, reason: err && err.message ? err.message : String(err) });
           if (failed === 1) setProfileApiStatus(err && err.message ? err.message : String(err), true);
           if (err && err.code === 'CHALLENGE_REQUIRED') {
             challengeRequired = true;
@@ -5628,6 +5635,7 @@
             <button type="button" class="btn-sm" id="profileApiOpenBrowserBtn" ${profileApiConfig.token ? '' : 'disabled'}>Chromium öffnen ↗</button>
           </div>
           <span id="profileApiStatus" style="font-size:12px;color:${profileApiStatusError ? '#fca5a5' : 'var(--text-dim)'}">${esc(profileApiStatusMessage || 'Cache: 1 Minute · Abstand zwischen Seitenaufrufen: 2,5 Sekunden.')}</span>
+          ${profileApiFailureDetails.length ? `<details style="font-size:12px;color:var(--text-dim)"><summary>Fehlerdetails (${profileApiFailureDetails.length})</summary><ul style="margin:6px 0 0;padding-left:20px;display:grid;gap:6px">${profileApiFailureDetails.map(item => `<li><span style="color:var(--text)">${esc(item.reason)}</span><br><span class="num" style="overflow-wrap:anywhere">${esc(item.url)}</span></li>`).join('')}</ul></details>` : ''}
         </div>
       </details>
       ${playtimeHtml}

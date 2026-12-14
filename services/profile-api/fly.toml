@@ -42,4 +42,4 @@ kill_timeout = '1m0s'
 [[vm]]
   memory = '2048mb'
   cpu_kind = 'shared'
-  cpus = 1
+  cpus = 2

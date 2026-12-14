@@ -47,7 +47,7 @@ The repository's `.codex/config.toml` registers Fly's remote MCP server for this
 
 Fly.io's current Free plan gives a new account without a card a **one-time $1 usage credit for seven days**. While using that credit, Fly forcibly stops each Machine after five minutes of continuous runtime, even if it is busy. With a card, the personal Free plan includes $5 of usage each month; if usage exceeds that allowance, Fly says the organization moves to Pay As You Go and bills that month's usage at standard rates from the first cent. With idle autostop enabled, the Machine may have a cold start after a quiet period.
 
-The configured Machine uses **two shared CPUs and 2 GB RAM** (`shared-cpu-2x`). Fly bills compute by the second while it runs; the monthly total depends on region and active time. The one-gigabyte volume costs **$0.15/month**, with snapshots and bandwidth billed separately. Idle autostop reduces compute charges while the Machine is stopped, but volume storage remains billable. Check [Fly's Free plan](https://fly.io/docs/about/free-trial/) and [current pricing](https://fly.io/pricing/) before leaving it deployed.
+The configured Machine uses **four shared CPUs and 3 GB RAM** (`shared-cpu-4x`). Fly bills compute by the second while it runs; the monthly total depends on region and active time. The one-gigabyte volume costs **$0.15/month**, with snapshots and bandwidth billed separately. Idle autostop reduces compute charges while the Machine is stopped, but volume storage remains billable. Check [Fly's Free plan](https://fly.io/docs/about/free-trial/) and [current pricing](https://fly.io/pricing/) before leaving it deployed.
 
 ## Fly idle autostop and autostart
 

@@ -40,6 +40,6 @@ kill_timeout = '1m0s'
     path = '/healthz'
 
 [[vm]]
-  memory = '2048mb'
+  memory = '3072mb'
   cpu_kind = 'shared'
-  cpus = 2
+  cpus = 4

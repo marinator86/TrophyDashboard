@@ -15,6 +15,8 @@ This standalone Go service reads PSNProfiles and SteamHunters data through a per
 
 All data routes require `Authorization: Bearer <PROFILE_API_TOKEN>`. Responses use the lazy SQLite cache (`PROFILE_CACHE_SECONDS`, 60 seconds by default); an expired request navigates the requested URL in the persistent Chromium profile over CDP. A transient 5xx refresh failure is retried once, except for `SOURCE_TIMEOUT`: a page that did not become ready within 35 seconds is returned immediately instead of waiting through a second full timeout. If refresh still fails, the API returns the source error and removes the expired page snapshot instead of serving stale content. Successful page tabs are closed after extraction. If Cloudflare or another site verification appears, the API returns `409 CHALLENGE_REQUIRED` and leaves that tab open so you can complete verification in the browser, then retry. Source navigations are serialized and spaced by 2.5 seconds by default (`PAGE_NAVIGATION_DELAY_MS`, configurable from 1,000 to 30,000 ms). Leaderboard lookup binary-searches the site's pages, so the first uncached request can take several seconds.
 
+Temporary API page tabs use CDP `Network.setBlockedURLs` to skip common image, font, audio, and video URL patterns. Scripts, stylesheets, XHR/fetch requests, and cookies remain available. If a verification page is detected, the service clears the filter and reloads that page with all resources enabled so it can be completed in the visible browser. This filter does not change the persistent browser profile or manually opened tabs.
+
 Example requests:
 
 ```sh

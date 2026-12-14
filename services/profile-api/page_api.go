@@ -44,6 +44,14 @@ var (
 	leaderboardWorldRow   = regexp.MustCompile(`(?i)([\d,]+)\s+(?:World\s+)?(?:\[[^\]]+\]\s+)?([A-Za-z0-9_.-]{2,32})\s+(\d{1,3})\s+([\d,]+)\s+Bronze\s+([\d,]+)\s+Silver\s+([\d,]+)\s+Gold\s+([\d,]+)\s+Platinum\s+([\d,]+)\s+Trophies\s+([\d,]+)\s+Points`)
 )
 
+var apiPageBlockedURLPatterns = []string{
+	"*://*:*/*.png*", "*://*:*/*.jpg*", "*://*:*/*.jpeg*", "*://*:*/*.gif*",
+	"*://*:*/*.webp*", "*://*:*/*.avif*", "*://*:*/*.svg*", "*://*:*/*.ico*",
+	"*://*:*/*.woff*", "*://*:*/*.ttf*", "*://*:*/*.otf*", "*://*:*/*.eot*",
+	"*://*:*/*.mp4*", "*://*:*/*.webm*", "*://*:*/*.mov*", "*://*:*/*.mp3*",
+	"*://*:*/*.m4a*", "*://*:*/*.ogg*", "*://*:*/*.wav*",
+}
+
 func canonicalSourceURL(raw string, allowed ...*regexp.Regexp) (string, error) {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || u.Scheme != "https" || u.User != nil || u.Fragment != "" && strings.Contains(raw, "#") {
@@ -323,6 +331,7 @@ func (i *importer) navigatePage(targetURL string) (*scrapedPage, *lookupError) {
 	if err := c.command("Page.enable", map[string]any{}, nil); err != nil {
 		return nil, fail(503, "ASSISTED_BROWSER_UNAVAILABLE", "The visible browser could not navigate to the source page.")
 	}
+	filteredResources := enableLightweightPageResources(c)
 	if wait := time.Until(i.lastPageNavigation.Add(i.pageDelay)); !i.lastPageNavigation.IsZero() && wait > 0 {
 		time.Sleep(wait)
 	}
@@ -354,6 +363,9 @@ func (i *importer) navigatePage(targetURL string) (*scrapedPage, *lookupError) {
 					return nil, fail(502, "UNEXPECTED_REDIRECT", "The source redirected outside its supported site.")
 				}
 				if isVerificationPage(page.Title, page.Text) {
+					if filteredResources {
+						restoreFullPageResources(c)
+					}
 					return nil, fail(409, "CHALLENGE_REQUIRED", "Complete the site verification in the visible Chromium tab, then retry the request.")
 				}
 				if evaluation.Result.Value.ReadyState == "complete" && pageContentReady(page, targetURL) {
@@ -376,6 +388,28 @@ func (i *importer) navigatePage(targetURL string) (*scrapedPage, *lookupError) {
 		time.Sleep(300 * time.Millisecond)
 	}
 	return nil, fail(504, "SOURCE_TIMEOUT", "The source page did not finish loading. Inspect the visible Chromium tab and retry.")
+}
+
+func enableLightweightPageResources(c *cdpClient) bool {
+	if err := c.command("Network.enable", map[string]any{}, nil); err != nil {
+		log.Printf("CDP Network.enable failed; loading all page resources: %v", err)
+		return false
+	}
+	if err := c.command("Network.setBlockedURLs", map[string]any{"urls": apiPageBlockedURLPatterns}, nil); err != nil {
+		log.Printf("CDP resource filtering unavailable; loading all page resources: %v", err)
+		return false
+	}
+	return true
+}
+
+func restoreFullPageResources(c *cdpClient) {
+	if err := c.command("Network.setBlockedURLs", map[string]any{"urls": []string{}}, nil); err != nil {
+		log.Printf("CDP could not clear page resource filter: %v", err)
+		return
+	}
+	if err := c.command("Page.reload", map[string]any{}, nil); err != nil {
+		log.Printf("CDP could not reload full verification page: %v", err)
+	}
 }
 
 func pageContentReady(page scrapedPage, targetURL string) bool {

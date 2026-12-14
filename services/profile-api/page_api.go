@@ -40,8 +40,8 @@ var (
 	leaderboardURL        = regexp.MustCompile(`^/leaderboard/all(?:/[a-z]{2})?/?$`)
 	psnpDateLine          = regexp.MustCompile(`(?i)^(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]{3,9})\s+(\d{4})(?:[\s,]+(\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM)?))?$`)
 	shDateLine            = regexp.MustCompile(`(?i)^(\d{1,2})\s+([A-Za-z]{3})\s+['’](\d{2})\s+@\s+(\d{1,2}):(\d{2})\s*([ap]m)$`)
-	leaderboardCountryRow = regexp.MustCompile(`(?i)([\d,]+)\s+Country\s+([\d,]+)\s+World\s+(?:\[[^\]]+\]\s+)?([A-Za-z0-9_.-]{2,32})\s+(\d{1,3})\s+([\d,]+)\s+Bronze\s+([\d,]+)\s+Silver\s+([\d,]+)\s+Gold\s+([\d,]+)\s+Platinum\s+([\d,]+)\s+Trophies\s+([\d,]+)\s+Points`)
-	leaderboardWorldRow   = regexp.MustCompile(`(?i)([\d,]+)\s+(?:World\s+)?(?:\[[^\]]+\]\s+)?([A-Za-z0-9_.-]{2,32})\s+(\d{1,3})\s+([\d,]+)\s+Bronze\s+([\d,]+)\s+Silver\s+([\d,]+)\s+Gold\s+([\d,]+)\s+Platinum\s+([\d,]+)\s+Trophies\s+([\d,]+)\s+Points`)
+	leaderboardCountryRow = regexp.MustCompile(`(?i)([\d,]+)\s+Country\s+([\d,]+)\s+World\s+(?:\[[^\]]+\]\s+)?([A-Za-z0-9_.-]{2,32})\s+([\d,]+)\s+([\d,]+)\s+Bronze\s+([\d,]+)\s+Silver\s+([\d,]+)\s+Gold\s+([\d,]+)\s+Platinum\s+([\d,]+)\s+Trophies\s+([\d,]+)\s+Points`)
+	leaderboardWorldRow   = regexp.MustCompile(`(?i)([\d,]+)\s+(?:World\s+)?(?:\[[^\]]+\]\s+)?([A-Za-z0-9_.-]{2,32})\s+([\d,]+)\s+([\d,]+)\s+Bronze\s+([\d,]+)\s+Silver\s+([\d,]+)\s+Gold\s+([\d,]+)\s+Platinum\s+([\d,]+)\s+Trophies\s+([\d,]+)\s+Points`)
 )
 
 var apiPageBlockedURLPatterns = []string{
@@ -1044,8 +1044,18 @@ func parseLeaderboardPage(page *scrapedPage, mode string) (leaderboardPage, *loo
 
 func leaderboardDiagnosticSnippet(text string) string {
 	lines := cleanLines(text)
-	if len(lines) > 16 {
+	start, found := 0, false
+	for index := 0; index+1 < len(lines); index++ {
+		if strings.Contains(strings.ToLower(lines[index]), "country") && strings.Contains(strings.ToLower(lines[index+1]), "world") {
+			start = maxInt(0, index-1)
+			found = true
+			break
+		}
+	}
+	if !found && len(lines) > 16 {
 		lines = lines[:16]
+	} else if found {
+		lines = lines[start:minInt(len(lines), start+18)]
 	}
 	snippet := strings.Join(lines, " | ")
 	runes := []rune(snippet)

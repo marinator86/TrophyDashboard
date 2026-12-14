@@ -1033,9 +1033,26 @@ func parseLeaderboardPage(page *scrapedPage, mode string) (leaderboardPage, *loo
 		}
 	}
 	if len(parsed.Rows) == 0 {
+		countryMatches := len(leaderboardCountryRow.FindAllStringSubmatch(text, -1))
+		worldMatches := len(leaderboardWorldRow.FindAllStringSubmatch(text, -1))
+		log.Printf("Leaderboard rows not recognized: url=%q title=%q text_bytes=%d country_row_matches=%d world_row_matches=%d snippet=%q",
+			page.URL, page.Title, len(page.Text), countryMatches, worldMatches, leaderboardDiagnosticSnippet(text))
 		return leaderboardPage{}, fail(502, "SOURCE_PARSE_FAILED", "The source page loaded, but no leaderboard rows were recognized.")
 	}
 	return parsed, nil
+}
+
+func leaderboardDiagnosticSnippet(text string) string {
+	lines := cleanLines(text)
+	if len(lines) > 16 {
+		lines = lines[:16]
+	}
+	snippet := strings.Join(lines, " | ")
+	runes := []rune(snippet)
+	if len(runes) > 1200 {
+		snippet = string(runes[:1200])
+	}
+	return snippet
 }
 
 func mustInt(raw string) int64 {

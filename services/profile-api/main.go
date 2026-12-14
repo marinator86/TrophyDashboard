@@ -126,6 +126,7 @@ type importer struct {
 	pageMu             sync.Mutex
 	lastPageNavigation time.Time
 	pendingPages       map[string]string
+	challengePageURL   string
 	activeMu           sync.Mutex
 	active             *activeImport
 	statusMu           sync.Mutex

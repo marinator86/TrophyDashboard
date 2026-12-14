@@ -245,20 +245,24 @@ func nullableString(value string) any {
 }
 
 func (i *importer) readPage(targetURL string) (*scrapedPage, *lookupError) {
+	cached, fetchedMS, found, cacheErr := i.readCachedPage(targetURL)
+	if cacheErr != nil {
+		return nil, cacheErr
+	}
+	if found && time.Since(time.UnixMilli(fetchedMS)) < i.freshFor {
+		return cached, nil
+	}
+
 	i.pageMu.Lock()
 	defer i.pageMu.Unlock()
+	cached, fetchedMS, found, cacheErr = i.readCachedPage(targetURL)
+	if cacheErr != nil {
+		return nil, cacheErr
+	}
+	if found && time.Since(time.UnixMilli(fetchedMS)) < i.freshFor {
+		return cached, nil
+	}
 	now := time.Now()
-	var payload string
-	var fetchedMS int64
-	err := i.db.QueryRow(`SELECT fetched_at, payload FROM pages WHERE url = ?`, targetURL).Scan(&fetchedMS, &payload)
-	var cached scrapedPage
-	found := err == nil && json.Unmarshal([]byte(payload), &cached) == nil
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return nil, fail(503, "SOURCE_UNAVAILABLE", "The source page could not be read.")
-	}
-	if found && now.Sub(time.UnixMilli(fetchedMS)) < i.freshFor {
-		return &cached, nil
-	}
 	if !found {
 		_, _ = i.db.Exec(`DELETE FROM pages WHERE expires <= ?`, now.UnixMilli())
 	}
@@ -277,11 +281,28 @@ func (i *importer) readPage(targetURL string) (*scrapedPage, *lookupError) {
 	if marshalErr != nil {
 		return nil, fail(503, "SOURCE_UNAVAILABLE", "The source page could not be read.")
 	}
-	_, err = i.db.Exec(`INSERT OR REPLACE INTO pages(url, fetched_at, expires, payload) VALUES(?, ?, ?, ?)`, targetURL, page.FetchedAt.UnixMilli(), page.FetchedAt.Add(i.freshFor).UnixMilli(), string(encoded))
+	_, err := i.db.Exec(`INSERT OR REPLACE INTO pages(url, fetched_at, expires, payload) VALUES(?, ?, ?, ?)`, targetURL, page.FetchedAt.UnixMilli(), page.FetchedAt.Add(i.freshFor).UnixMilli(), string(encoded))
 	if err != nil {
 		return nil, fail(503, "SOURCE_UNAVAILABLE", "The source page could not be read.")
 	}
 	return page, nil
+}
+
+func (i *importer) readCachedPage(targetURL string) (*scrapedPage, int64, bool, *lookupError) {
+	var payload string
+	var fetchedMS int64
+	err := i.db.QueryRow(`SELECT fetched_at, payload FROM pages WHERE url = ?`, targetURL).Scan(&fetchedMS, &payload)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, 0, false, nil
+	}
+	if err != nil {
+		return nil, 0, false, fail(503, "SOURCE_UNAVAILABLE", "The source page could not be read.")
+	}
+	var cached scrapedPage
+	if json.Unmarshal([]byte(payload), &cached) != nil {
+		return nil, 0, false, nil
+	}
+	return &cached, fetchedMS, true, nil
 }
 
 func (i *importer) navigatePage(targetURL string) (*scrapedPage, *lookupError) {
@@ -297,10 +318,18 @@ func (i *importer) navigatePage(targetURL string) (*scrapedPage, *lookupError) {
 	if err != nil {
 		return nil, fail(503, "ASSISTED_BROWSER_UNAVAILABLE", "The visible browser is unavailable.")
 	}
+	if i.challengePageURL != "" && i.challengePageURL != targetURL && i.pendingChallengeStillOpen(endpoint, versionPath) {
+		return nil, fail(409, "CHALLENGE_REQUIRED", "Complete the existing site verification in the visible browser before requesting another page.")
+	}
 	targetID := i.pendingPages[targetURL]
-	if targetID != "" && !browserTargetExists(endpoint, targetID) {
-		delete(i.pendingPages, targetURL)
-		targetID = ""
+	if targetID != "" {
+		if exists, known := browserTargetStatus(endpoint, targetID); known && !exists {
+			delete(i.pendingPages, targetURL)
+			if i.challengePageURL == targetURL {
+				i.challengePageURL = ""
+			}
+			targetID = ""
+		}
 	}
 	if targetID == "" {
 		var target struct {
@@ -324,11 +353,13 @@ func (i *importer) navigatePage(targetURL string) (*scrapedPage, *lookupError) {
 	conn, _, err := websocket.DefaultDialer.DialContext(ctx, cdpURL(endpoint, pagePath), nil)
 	cancel()
 	if err != nil {
+		i.discardPendingPage(endpoint, versionPath, targetURL, targetID)
 		return nil, fail(503, "ASSISTED_BROWSER_UNAVAILABLE", "The visible browser could not connect to the requested tab.")
 	}
 	defer conn.Close()
 	c := &cdpClient{conn: conn}
 	if err := c.command("Page.enable", map[string]any{}, nil); err != nil {
+		i.discardPendingPage(endpoint, versionPath, targetURL, targetID)
 		return nil, fail(503, "ASSISTED_BROWSER_UNAVAILABLE", "The visible browser could not navigate to the source page.")
 	}
 	filteredResources := enableLightweightPageResources(c)
@@ -337,6 +368,7 @@ func (i *importer) navigatePage(targetURL string) (*scrapedPage, *lookupError) {
 	}
 	i.lastPageNavigation = time.Now()
 	if err := c.command("Page.navigate", map[string]any{"url": targetURL}, nil); err != nil {
+		i.discardPendingPage(endpoint, versionPath, targetURL, targetID)
 		return nil, fail(503, "SOURCE_UNAVAILABLE", "The source page could not be opened.")
 	}
 	deadline := time.Now().Add(35 * time.Second)
@@ -360,12 +392,14 @@ func (i *importer) navigatePage(targetURL string) (*scrapedPage, *lookupError) {
 				u, parseErr := url.Parse(page.URL)
 				want, _ := url.Parse(targetURL)
 				if parseErr != nil || want == nil || u.Scheme != "https" || u.Host != want.Host {
+					i.discardPendingPage(endpoint, versionPath, targetURL, targetID)
 					return nil, fail(502, "UNEXPECTED_REDIRECT", "The source redirected outside its supported site.")
 				}
 				if isVerificationPage(page.Title, page.Text) {
 					if filteredResources {
 						restoreFullPageResources(c)
 					}
+					i.challengePageURL = targetURL
 					return nil, fail(409, "CHALLENGE_REQUIRED", "Complete the site verification in the visible Chromium tab, then retry the request.")
 				}
 				if evaluation.Result.Value.ReadyState == "complete" && pageContentReady(page, targetURL) {
@@ -377,6 +411,9 @@ func (i *importer) navigatePage(targetURL string) (*scrapedPage, *lookupError) {
 							return nil, fail(503, "ASSISTED_BROWSER_UNAVAILABLE", "The source was read, but its browser tab could not be closed.")
 						}
 						delete(i.pendingPages, targetURL)
+						if i.challengePageURL == targetURL {
+							i.challengePageURL = ""
+						}
 						return &page, nil
 					}
 				} else {
@@ -387,7 +424,69 @@ func (i *importer) navigatePage(targetURL string) (*scrapedPage, *lookupError) {
 		}
 		time.Sleep(300 * time.Millisecond)
 	}
-	return nil, fail(504, "SOURCE_TIMEOUT", "The source page did not finish loading. Inspect the visible Chromium tab and retry.")
+	i.discardPendingPage(endpoint, versionPath, targetURL, targetID)
+	return nil, fail(504, "SOURCE_TIMEOUT", "The source page did not finish loading. Retry the request.")
+}
+
+func (i *importer) pendingChallengeStillOpen(endpoint, browserPath string) bool {
+	targetURL := i.challengePageURL
+	targetID := i.pendingPages[targetURL]
+	if targetURL == "" || targetID == "" {
+		i.challengePageURL = ""
+		return false
+	}
+	exists, known := browserTargetStatus(endpoint, targetID)
+	if !known {
+		return true
+	}
+	if !exists {
+		delete(i.pendingPages, targetURL)
+		i.challengePageURL = ""
+		return false
+	}
+	var evaluation struct {
+		Result struct {
+			Value struct {
+				scrapedPage
+				ReadyState string `json:"readyState"`
+			} `json:"value"`
+		} `json:"result"`
+		Exception json.RawMessage `json:"exceptionDetails"`
+	}
+	expression := `(() => { const body=document.body; return {url:location.href,title:document.title||"",readyState:document.readyState,text:body?(body.innerText||""):"",html:body?(body.innerHTML||""):"",links:[]}; })()`
+	err := withCDP(endpoint, "/devtools/page/"+targetID, func(c *cdpClient) error {
+		return c.command("Runtime.evaluate", map[string]any{"expression": expression, "returnByValue": true, "awaitPromise": true}, &evaluation)
+	})
+	if err != nil || len(evaluation.Exception) != 0 {
+		return true
+	}
+	page := evaluation.Result.Value.scrapedPage
+	u, parseErr := url.Parse(page.URL)
+	want, _ := url.Parse(targetURL)
+	if parseErr == nil && want != nil && u.Scheme == "https" && u.Host == want.Host && !isVerificationPage(page.Title, page.Text) && evaluation.Result.Value.ReadyState == "complete" && pageContentReady(page, targetURL) {
+		return !i.discardPendingPage(endpoint, browserPath, targetURL, targetID)
+	}
+	return true
+}
+
+func (i *importer) discardPendingPage(endpoint, browserPath, targetURL, targetID string) bool {
+	if targetID == "" {
+		return true
+	}
+	if err := closeBrowserTarget(endpoint, browserPath, targetID); err != nil {
+		exists, known := browserTargetStatus(endpoint, targetID)
+		if !known || exists {
+			log.Printf("CDP could not close temporary page tab %s: %v", targetID, err)
+			return false
+		}
+	}
+	if i.pendingPages[targetURL] == targetID {
+		delete(i.pendingPages, targetURL)
+	}
+	if i.challengePageURL == targetURL {
+		i.challengePageURL = ""
+	}
+	return true
 }
 
 func enableLightweightPageResources(c *cdpClient) bool {
@@ -431,22 +530,22 @@ func pageContentReady(page scrapedPage, targetURL string) bool {
 	}
 }
 
-func browserTargetExists(endpoint, targetID string) bool {
+func browserTargetStatus(endpoint, targetID string) (exists, known bool) {
 	resp, err := noRedirectClient.Get(endpoint + "/json/list")
 	if err != nil {
-		return false
+		return false, false
 	}
 	defer resp.Body.Close()
 	var tabs []cdpTab
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 || json.NewDecoder(resp.Body).Decode(&tabs) != nil {
-		return false
+		return false, false
 	}
 	for _, tab := range tabs {
 		if tab.ID == targetID && tab.Type == "page" {
-			return true
+			return true, true
 		}
 	}
-	return false
+	return false, true
 }
 
 func closeBrowserTarget(endpoint, browserPath, targetID string) error {

@@ -5075,7 +5075,7 @@
       }
     }
 
-    if (isPsnpGamePage(urlStr)) {
+    if (normalizePsnpGamePageUrl(urlStr)) {
       const game = matchInboxPsnpGame(item);
       if (!game) {
         showToast({

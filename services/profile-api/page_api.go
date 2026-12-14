@@ -255,7 +255,7 @@ func (i *importer) readPage(targetURL string) (*scrapedPage, *lookupError) {
 		_, _ = i.db.Exec(`DELETE FROM pages WHERE expires <= ?`, now.UnixMilli())
 	}
 	page, lookupErr := i.navigatePage(targetURL)
-	if lookupErr != nil && lookupErr.Status >= 500 {
+	if lookupErr != nil && lookupErr.Status >= 500 && lookupErr.Code != "SOURCE_TIMEOUT" {
 		page, lookupErr = i.navigatePage(targetURL)
 	}
 	if lookupErr != nil {
